@@ -598,8 +598,82 @@ export class VoxelModelLoader {
     for (let s = 0; s < sprites.length; s++) {
       const spriteTris = [];
       const layersData = sprites[s];
+      const layerCount = layersData.length;
 
-      for (let layerIndex = 0; layerIndex < layersData.length; layerIndex++) {
+      // 3D flood-fill desde el aire exterior para identificar cavidades cerradas dentro del objeto
+      const pL = layerCount + 2;
+      const pG = gSize + 2;
+      const strideL = pG * pG;
+      const exteriorAir = new Uint8Array(pL * strideL);
+
+      const isSolidAt = (l, row, col) => {
+        if (l < 0 || l >= layerCount || row < 0 || row >= gSize || col < 0 || col >= gSize) {
+          return false;
+        }
+        return (layersData[l][row * gSize + col] || 0) !== 0;
+      };
+
+      const queue = [0];
+      exteriorAir[0] = 1;
+      for (let head = 0; head < queue.length; head++) {
+        const curr = queue[head];
+        const pl = Math.floor(curr / strideL);
+        const rem = curr - pl * strideL;
+        const pi = Math.floor(rem / pG);
+        const pj = rem - pi * pG;
+
+        if (pl + 1 < pL) {
+          const next = curr + strideL;
+          if (!exteriorAir[next] && !isSolidAt(pl, pi - 1, pj - 1)) {
+            exteriorAir[next] = 1;
+            queue.push(next);
+          }
+        }
+        if (pl - 1 >= 0) {
+          const next = curr - strideL;
+          if (!exteriorAir[next] && !isSolidAt(pl - 2, pi - 1, pj - 1)) {
+            exteriorAir[next] = 1;
+            queue.push(next);
+          }
+        }
+        if (pi + 1 < pG) {
+          const next = curr + pG;
+          if (!exteriorAir[next] && !isSolidAt(pl - 1, pi, pj - 1)) {
+            exteriorAir[next] = 1;
+            queue.push(next);
+          }
+        }
+        if (pi - 1 >= 0) {
+          const next = curr - pG;
+          if (!exteriorAir[next] && !isSolidAt(pl - 1, pi - 2, pj - 1)) {
+            exteriorAir[next] = 1;
+            queue.push(next);
+          }
+        }
+        if (pj + 1 < pG) {
+          const next = curr + 1;
+          if (!exteriorAir[next] && !isSolidAt(pl - 1, pi - 1, pj)) {
+            exteriorAir[next] = 1;
+            queue.push(next);
+          }
+        }
+        if (pj - 1 >= 0) {
+          const next = curr - 1;
+          if (!exteriorAir[next] && !isSolidAt(pl - 1, pi - 1, pj - 2)) {
+            exteriorAir[next] = 1;
+            queue.push(next);
+          }
+        }
+      }
+
+      const isInteriorNeighbor = (l, row, col) => {
+        if (l < 0 || l >= layerCount || row < 0 || row >= gSize || col < 0 || col >= gSize) {
+          return false;
+        }
+        return exteriorAir[(l + 1) * strideL + (row + 1) * pG + (col + 1)] === 0;
+      };
+
+      for (let layerIndex = 0; layerIndex < layerCount; layerIndex++) {
         const layer = layersData[layerIndex];
 
         for (let i = 0; i < gSize; i++) {
@@ -610,22 +684,13 @@ export class VoxelModelLoader {
 
             const color = colors[val - 1] || { r: 0, g: 0, b: 0, a: 1 };
             const hiddenFaces = {
-              bottom: i < gSize - 1 && layer[(i + 1) * gSize + j] !== 0,
-              top: i > 0 && layer[(i - 1) * gSize + j] !== 0,
-              right: j > 0 && layer[i * gSize + (j - 1)] !== 0,
-              left: j < gSize - 1 && layer[i * gSize + (j + 1)] !== 0,
-              front: layerIndex > 0 && sprites[s][layerIndex - 1][cellIndex] !== 0,
-              back: layerIndex < layersData.length - 1 && sprites[s][layerIndex + 1][cellIndex] !== 0,
+              bottom: isInteriorNeighbor(layerIndex, i + 1, j),
+              top: isInteriorNeighbor(layerIndex, i - 1, j),
+              right: isInteriorNeighbor(layerIndex, i, j - 1),
+              left: isInteriorNeighbor(layerIndex, i, j + 1),
+              front: isInteriorNeighbor(layerIndex - 1, i, j),
+              back: isInteriorNeighbor(layerIndex + 1, i, j),
             };
-
-            const baseName = json.nameBase || '';
-            if (
-              baseName !== 'ardilla' &&
-              !baseName.startsWith('bomberAnim') &&
-              !baseName.startsWith('pinkBomberAnim')
-            ) {
-              hiddenFaces.bottom = true;
-            }
 
             let tris = [];
             if (this.roundType === RoundType.Edges) {
@@ -659,11 +724,291 @@ export class VoxelModelLoader {
         }
       }
 
-      const spriteMesh = createMeshData(spriteTris, `${json.nameBase || 'sprite'}_${s}`, this.globalScale);
+      const filteredTris = this._filterExteriorTriangles(spriteTris, layersData, gSize, scale);
+      const spriteMesh = createMeshData(filteredTris, `${json.nameBase || 'sprite'}_${s}`, this.globalScale);
       meshesArray.push(spriteMesh);
     }
 
     return meshesArray;
+  }
+
+  /**
+   * Filtra triángulos completamente enterrados en voxels solapados o inaccesibles desde el exterior.
+   * Mantiene únicamente las caras visibles desde fuera del objeto.
+   * @param {Array} tris Lista de triángulos generados para un sprite.
+   * @param {Array<number[]>} layersData Capas del sprite.
+   * @param {number} gSize Tamaño de la cuadrícula (`gridSize`).
+   * @param {number} [scale=1] Escala base del voxel.
+   * @returns {Array}
+   */
+  _filterExteriorTriangles(tris, layersData, gSize, scale = 1) {
+    if (!tris || tris.length === 0 || !layersData || layersData.length === 0) {
+      return tris;
+    }
+
+    const layerCount = layersData.length;
+    const sp = scale * this.cellSpacingFactor;
+    if (sp <= 0) return tris;
+
+    const isEdges = this.roundType === RoundType.Edges;
+    const isInward = this.isInwardFaces || this.roundType === RoundType.InvertedFaces;
+    const half = scale * 0.5;
+    const r = isEdges ? Math.min(half, Math.max(0, this.roundingFactor)) : 0;
+    const innerHalf = Math.max(0, half - r);
+    const safeHalf = isEdges
+      ? half
+      : half - Math.abs(this.bulgeAmount) * (isInward ? 1.05 : 0.35);
+    const canTestInteriorVolume = isEdges || safeHalf > 0.05 * scale;
+
+    if (!canTestInteriorVolume) {
+      return tris;
+    }
+
+    const g2 = gSize * gSize;
+    const solid = new Uint8Array(layerCount * g2);
+    for (let li = 0; li < layerCount; li++) {
+      const layer = layersData[li];
+      const base = li * g2;
+      for (let idx = 0; idx < g2; idx++) {
+        if ((layer[idx] || 0) !== 0) solid[base + idx] = 1;
+      }
+    }
+
+    const eps = 0.002 * scale;
+    const isInsideAny = (px, py, pz, margin = -eps) => {
+      const minK = Math.max(0, Math.floor((px - scale) / sp));
+      const maxK = Math.min(gSize - 1, Math.ceil(px / sp));
+      const minI = Math.max(0, Math.floor((-py - scale) / sp));
+      const maxI = Math.min(gSize - 1, Math.ceil(-py / sp));
+      const minL = Math.max(0, Math.floor((pz - scale) / sp));
+      const maxL = Math.min(layerCount - 1, Math.ceil(pz / sp));
+
+      for (let li = minL; li <= maxL; li++) {
+        const cz = li * sp + half;
+        const baseL = li * g2;
+        for (let i = minI; i <= maxI; i++) {
+          const cy = -(i * sp + half);
+          const baseI = baseL + i * gSize;
+          for (let k = minK; k <= maxK; k++) {
+            if (!solid[baseI + k]) continue;
+            const cx = k * sp + half;
+            if (isEdges) {
+              const dx = Math.abs(px - cx) - innerHalf;
+              const dy = Math.abs(py - cy) - innerHalf;
+              const dz = Math.abs(pz - cz) - innerHalf;
+              const dist =
+                Math.hypot(Math.max(0, dx), Math.max(0, dy), Math.max(0, dz)) +
+                Math.min(0, Math.max(dx, dy, dz)) -
+                r;
+              if (dist < margin) return true;
+            } else {
+              if (
+                Math.abs(px - cx) < safeHalf + margin &&
+                Math.abs(py - cy) < safeHalf + margin &&
+                Math.abs(pz - cz) < safeHalf + margin
+              ) {
+                return true;
+              }
+            }
+          }
+        }
+      }
+      return false;
+    };
+
+    // Grilla física fina conservadora para acelerar los rayos de visibilidad exterior
+    const maxExtent = Math.max(
+      (gSize - 1) * sp + scale,
+      (layerCount - 1) * sp + scale,
+      scale
+    );
+    const cell = Math.max(0.08 * scale, Math.min(0.16 * scale, maxExtent / 72, sp * 0.25));
+    const conservativeMargin = -(cell * 0.87);
+
+    const maxX = (gSize - 1) * sp + scale * 1.05;
+    const maxNegY = (gSize - 1) * sp + scale * 1.05;
+    const maxZ = (layerCount - 1) * sp + scale * 1.05;
+    const nxG = Math.ceil(maxX / cell) + 2;
+    const nyG = Math.ceil(maxNegY / cell) + 2;
+    const nzG = Math.ceil(maxZ / cell) + 2;
+    const fineStride = nxG * nyG;
+    const fineSolid = new Uint8Array(nxG * nyG * nzG);
+
+    for (let li = 0; li < layerCount; li++) {
+      const cz = li * sp + half;
+      const fz0 = Math.max(1, Math.floor((cz - half) / cell));
+      const fz1 = Math.min(nzG - 2, Math.ceil((cz + half) / cell));
+      for (let i = 0; i < gSize; i++) {
+        const cy = -(i * sp + half);
+        const fy0 = Math.max(1, Math.floor((-cy - half) / cell));
+        const fy1 = Math.min(nyG - 2, Math.ceil((-cy + half) / cell));
+        for (let k = 0; k < gSize; k++) {
+          if (!solid[li * g2 + i * gSize + k]) continue;
+          const cx = k * sp + half;
+          const fx0 = Math.max(1, Math.floor((cx - half) / cell));
+          const fx1 = Math.min(nxG - 2, Math.ceil((cx + half) / cell));
+          for (let fz = fz0; fz <= fz1; fz++) {
+            const pz = fz * cell;
+            for (let fy = fy0; fy <= fy1; fy++) {
+              const py = -fy * cell;
+              const rowBase = fz * fineStride + fy * nxG;
+              for (let fx = fx0; fx <= fx1; fx++) {
+                if (fineSolid[rowBase + fx]) continue;
+                const px = fx * cell;
+                if (isEdges) {
+                  const dx = Math.abs(px - cx) - innerHalf;
+                  const dy = Math.abs(py - cy) - innerHalf;
+                  const dz = Math.abs(pz - cz) - innerHalf;
+                  const dist =
+                    Math.hypot(Math.max(0, dx), Math.max(0, dy), Math.max(0, dz)) +
+                    Math.min(0, Math.max(dx, dy, dz)) -
+                    r;
+                  if (dist < conservativeMargin) fineSolid[rowBase + fx] = 1;
+                } else if (
+                  Math.abs(px - cx) < safeHalf + conservativeMargin &&
+                  Math.abs(py - cy) < safeHalf + conservativeMargin &&
+                  Math.abs(pz - cz) < safeHalf + conservativeMargin
+                ) {
+                  fineSolid[rowBase + fx] = 1;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const rayStep = cell * 0.8;
+    const rayStart = 0.025 * scale;
+    const rayEscapes = (ox, oy, oz, dx, dy, dz) => {
+      let t = rayStart;
+      while (true) {
+        const px = ox + dx * t;
+        const py = oy + dy * t;
+        const pz = oz + dz * t;
+        const fx = Math.round(px / cell);
+        const fy = Math.round(-py / cell);
+        const fz = Math.round(pz / cell);
+        if (fx <= 0 || fx >= nxG - 1 || fy <= 0 || fy >= nyG - 1 || fz <= 0 || fz >= nzG - 1) {
+          return true;
+        }
+        if (fineSolid[fz * fineStride + fy * nxG + fx]) return false;
+        t += rayStep;
+      }
+    };
+
+    const dirs = [];
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        for (let c = -1; c <= 1; c++) {
+          if (a === 0 && b === 0 && c === 0) continue;
+          const len = Math.hypot(a, b, c);
+          dirs.push([a / len, b / len, c / len]);
+        }
+      }
+    }
+
+    const insideCache = new Map();
+    const ptInside = (x, y, z) => {
+      const key =
+        ((Math.round(x * 2048) + 32768) * 65536 + (Math.round(y * 2048) + 32768)) * 65536 +
+        (Math.round(z * 2048) + 32768);
+      let val = insideCache.get(key);
+      if (val === undefined) {
+        val = isInsideAny(x, y, z, -eps);
+        insideCache.set(key, val);
+      }
+      return val;
+    };
+
+    const visCache = new Map();
+    const normalOffset = 0.02 * scale;
+    const ptVisible = (px, py, pz, nx, ny, nz) => {
+      const key =
+        ((Math.round(px * 512) + 8192) * 16384 + (Math.round(py * 512) + 8192)) * 16384 +
+        (Math.round(pz * 512) + 8192) +
+        (Math.round(nx * 8) * 289 + Math.round(ny * 8) * 17 + Math.round(nz * 8)) * 0.0001;
+      let val = visCache.get(key);
+      if (val !== undefined) return val;
+
+      const sx = px + nx * normalOffset;
+      const sy = py + ny * normalOffset;
+      const sz = pz + nz * normalOffset;
+      if (isInsideAny(sx, sy, sz, -eps)) {
+        visCache.set(key, false);
+        return false;
+      }
+
+      if (rayEscapes(sx, sy, sz, nx, ny, nz)) {
+        visCache.set(key, true);
+        return true;
+      }
+      for (let d = 0; d < dirs.length; d++) {
+        const dir = dirs[d];
+        if (dir[0] * nx + dir[1] * ny + dir[2] * nz <= 0.1) continue;
+        if (rayEscapes(sx, sy, sz, dir[0], dir[1], dir[2])) {
+          visCache.set(key, true);
+          return true;
+        }
+      }
+      visCache.set(key, false);
+      return false;
+    };
+
+    const checkMidpoints = this.subdivisions <= 3;
+    const kept = [];
+
+    for (let t = 0; t < tris.length; t++) {
+      const tri = tris[t];
+      const v0 = tri[0];
+      const v1 = tri[1];
+      const v2 = tri[2];
+      const cx = (v0.x + v1.x + v2.x) / 3;
+      const cy = (v0.y + v1.y + v2.y) / 3;
+      const cz = (v0.z + v1.z + v2.z) / 3;
+
+      if (
+        ptInside(v0.x, v0.y, v0.z) &&
+        ptInside(v1.x, v1.y, v1.z) &&
+        ptInside(v2.x, v2.y, v2.z) &&
+        ptInside(cx, cy, cz) &&
+        (!checkMidpoints ||
+          (ptInside((v0.x + v1.x) * 0.5, (v0.y + v1.y) * 0.5, (v0.z + v1.z) * 0.5) &&
+            ptInside((v1.x + v2.x) * 0.5, (v1.y + v2.y) * 0.5, (v1.z + v2.z) * 0.5) &&
+            ptInside((v2.x + v0.x) * 0.5, (v2.y + v0.y) * 0.5, (v2.z + v0.z) * 0.5)))
+      ) {
+        continue;
+      }
+
+      const ux = v1.x - v0.x;
+      const uy = v1.y - v0.y;
+      const uz = v1.z - v0.z;
+      const vx = v2.x - v0.x;
+      const vy = v2.y - v0.y;
+      const vz = v2.z - v0.z;
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const nlen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nlen;
+      ny /= nlen;
+      nz /= nlen;
+
+      if (
+        ptVisible(v0.x, v0.y, v0.z, nx, ny, nz) ||
+        ptVisible(v1.x, v1.y, v1.z, nx, ny, nz) ||
+        ptVisible(v2.x, v2.y, v2.z, nx, ny, nz) ||
+        ptVisible(cx, cy, cz, nx, ny, nz) ||
+        (checkMidpoints &&
+          (ptVisible((v0.x + v1.x) * 0.5, (v0.y + v1.y) * 0.5, (v0.z + v1.z) * 0.5, nx, ny, nz) ||
+            ptVisible((v1.x + v2.x) * 0.5, (v1.y + v2.y) * 0.5, (v1.z + v2.z) * 0.5, nx, ny, nz) ||
+            ptVisible((v2.x + v0.x) * 0.5, (v2.y + v0.y) * 0.5, (v2.z + v0.z) * 0.5, nx, ny, nz)))
+      ) {
+        kept.push(tri);
+      }
+    }
+
+    return kept;
   }
 
   /**
@@ -740,7 +1085,7 @@ export class VoxelModelLoader {
         left: false,
         right: false,
         top: false,
-        bottom: true,
+        bottom: false,
       };
 
       const prevAngle = (((i - 1 + numCubes) % numCubes) / numCubes) * Math.PI * 2;
