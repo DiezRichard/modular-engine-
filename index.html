@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voxel Engine — Model Loader</title>
+  <meta name="description" content="Abstracted WebGL2 voxel graphics engine and preset-preserving JSON model loader." />
+  <meta name="theme-color" content="#11161d" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="viewportShell" class="viewport-shell">
+    <canvas id="viewportCanvas" class="viewport-canvas" aria-label="3D Voxel Engine Viewport"></canvas>
+
+    <header class="top-bar">
+      <div class="brand-title">Voxel Engine</div>
+      <div class="top-bar-actions">
+        <button id="autoRotateBtn" type="button" class="toolbar-btn" aria-pressed="true">Auto-Orbit</button>
+        <button id="resetViewBtn" type="button" class="toolbar-btn">Reset View</button>
+        <button id="togglePanelBtn" type="button" class="toolbar-btn toolbar-btn-primary" aria-expanded="true">Hide Panel</button>
+      </div>
+    </header>
+
+    <aside id="inspectorPanel" class="inspector-panel" aria-label="Model &amp; Engine Inspector">
+      <section class="inspector-section">
+        <div class="section-header">
+          <h2 class="section-title">Model</h2>
+          <button id="restorePresetBtn" type="button" class="text-action-btn">Original Preset</button>
+        </div>
+        <select id="modelSelect" class="model-select" aria-label="Select voxel model"></select>
+        <div class="meta-inline">
+          <span>Preset Scale</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="readoutScale" class="mono-num">1.00×</span>
+        </div>
+      </section>
+
+      <section id="animSection" class="inspector-section" hidden>
+        <div class="section-header">
+          <h2 class="section-title">Sprite Frames</h2>
+          <span id="animFrameLabel" class="mono-num">1 / 2</span>
+        </div>
+        <div class="segmented-row">
+          <button id="animToggleBtn" type="button" class="seg-btn is-active">Pause</button>
+          <button id="animStepBtn" type="button" class="seg-btn">Next Frame</button>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <h2 class="section-title">Geometry Preset</h2>
+        <div class="segmented-grid-7" role="group" aria-label="Geometry preset">
+          <button type="button" class="seg-btn" data-geom="1">1</button>
+          <button type="button" class="seg-btn" data-geom="2">2</button>
+          <button type="button" class="seg-btn" data-geom="3">3</button>
+          <button type="button" class="seg-btn" data-geom="4">4</button>
+          <button type="button" class="seg-btn" data-geom="5">5</button>
+          <button type="button" class="seg-btn" data-geom="raw">Raw</button>
+          <button type="button" class="seg-btn" data-geom="custom">Custom</button>
+        </div>
+
+        <dl class="preset-readouts">
+          <div class="readout-item">
+            <dt>Subdiv</dt>
+            <dd id="readoutSubdiv" class="mono-num">9</dd>
+          </div>
+          <div class="readout-item">
+            <dt>Rounding</dt>
+            <dd id="readoutRound" class="mono-num">0.25</dd>
+          </div>
+          <div class="readout-item">
+            <dt>Bulge</dt>
+            <dd id="readoutBulge" class="mono-num">0.30</dd>
+          </div>
+          <div class="readout-item">
+            <dt>Spacing</dt>
+            <dd id="readoutSpacing" class="mono-num">0.60</dd>
+          </div>
+        </dl>
+
+        <div id="customGeomControls" class="custom-sliders" hidden>
+          <label class="slider-row">
+            <span class="slider-label">Subdivisions</span>
+            <input id="sliderSubdiv" type="range" min="1" max="16" step="1" value="6" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Rounding</span>
+            <input id="sliderRounding" type="range" min="0" max="0.5" step="0.01" value="0.25" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Bulge</span>
+            <input id="sliderBulge" type="range" min="-0.5" max="0.8" step="0.01" value="0.2" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Spacing</span>
+            <input id="sliderSpacing" type="range" min="0.2" max="1.5" step="0.01" value="0.6" />
+          </label>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <h2 class="section-title">Round Type</h2>
+        <div class="segmented-row" role="group" aria-label="Round type">
+          <button type="button" class="seg-btn" data-round="edges">Edges</button>
+          <button type="button" class="seg-btn" data-round="faces">Faces</button>
+          <button type="button" class="seg-btn" data-round="invertedFaces">Inverted</button>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <h2 class="section-title">Material</h2>
+        <div class="segmented-row" role="group" aria-label="Material preset">
+          <button type="button" class="seg-btn" data-material="plastic">Plastic</button>
+          <button type="button" class="seg-btn" data-material="metal">Metal</button>
+          <button type="button" class="seg-btn" data-material="matte">Matte</button>
+          <button type="button" class="seg-btn" data-material="custom">Custom</button>
+        </div>
+
+        <div id="customMaterialControls" class="custom-sliders" hidden>
+          <label class="slider-row">
+            <span class="slider-label">Ambient <span id="valAmbient" class="mono-num">0.50</span></span>
+            <input id="sliderAmbient" type="range" min="0" max="1" step="0.02" value="0.5" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Diffuse <span id="valDiffuse" class="mono-num">0.50</span></span>
+            <input id="sliderDiffuse" type="range" min="0" max="1" step="0.02" value="0.5" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Specular <span id="valSpecular" class="mono-num">0.50</span></span>
+            <input id="sliderSpecular" type="range" min="0" max="2" step="0.05" value="0.5" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Shininess <span id="valShininess" class="mono-num">1</span></span>
+            <input id="sliderShininess" type="range" min="1" max="64" step="1" value="1" />
+          </label>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <h2 class="section-title">Renderer</h2>
+        <div class="control-row">
+          <span class="control-label">Lighting</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Lighting shading mode">
+            <button type="button" class="seg-btn" data-lighting="vertex">Vertex</button>
+            <button type="button" class="seg-btn" data-lighting="pixel">Pixel</button>
+          </div>
+        </div>
+        <div class="control-row">
+          <span class="control-label">Shadows</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Shadow map resolution">
+            <button type="button" class="seg-btn" data-shadow="0">Off</button>
+            <button type="button" class="seg-btn" data-shadow="1024">1024</button>
+            <button type="button" class="seg-btn" data-shadow="2048">2048</button>
+            <button type="button" class="seg-btn" data-shadow="4096">4096</button>
+          </div>
+        </div>
+        <div class="control-row">
+          <span class="control-label">Scale</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Render scale">
+            <button type="button" class="seg-btn" data-res="1">1x</button>
+            <button type="button" class="seg-btn" data-res="2">2x</button>
+            <button type="button" class="seg-btn" data-res="3">3x</button>
+          </div>
+        </div>
+        <div class="control-row">
+          <span class="control-label">Ground</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Studio ground plane">
+            <button type="button" class="seg-btn" data-ground="on">On</button>
+            <button type="button" class="seg-btn" data-ground="off">Off</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="inspector-section inspector-footer">
+        <div class="meta-inline">
+          <span>Vertices <strong id="readoutVerts" class="mono-num">0</strong></span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span>Triangles <strong id="readoutTris" class="mono-num">0</strong></span>
+        </div>
+      </section>
+    </aside>
+
+    <div class="controls-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+    <div id="loadingOverlay" class="state-overlay" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <span>Loading voxel mesh…</span>
+    </div>
+
+    <div id="errorOverlay" class="state-overlay" hidden role="alert">
+      <p id="errorMessage">WebGL2 context unavailable.</p>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

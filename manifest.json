@@ -1,0 +1,23 @@
+{
+  "name": "Voxel Engine",
+  "short_name": "Voxel Engine",
+  "description": "Abstracted WebGL2 voxel graphics engine and preset-preserving model loader",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#11161d",
+  "theme_color": "#11161d",
+  "icons": [
+    {
+      "src": "/frame-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/frame-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

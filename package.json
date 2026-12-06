@@ -1,0 +1,14 @@
+{
+  "name": "voxel-engine",
+  "version": "1.0.0",
+  "description": "Abstracted WebGL2 voxel graphics engine and preset-preserving model loader",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node -e \"const c=require('child_process');for(const f of ['server.js','app.js','engine/index.js','engine/constants.js','engine/math.js','engine/shaders.js','engine/scene.js','engine/model-loader.js','engine/renderer.js'])c.execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\"",
+    "lint": "node -e \"const c=require('child_process');for(const f of ['server.js','app.js','engine/index.js','engine/constants.js','engine/math.js','engine/shaders.js','engine/scene.js','engine/model-loader.js','engine/renderer.js'])c.execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\""
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
