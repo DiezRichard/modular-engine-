@@ -1,5 +1,16 @@
 import { RADIAN } from './constants.js';
-import { computeRotationMatrixXYZ, lookAt, matrixMultiply, multiplyMatrices } from './math.js';
+import {
+  computeRotationMatrixXYZ,
+  intersectRayTriangle,
+  invertMatrix4,
+  lookAt,
+  matrixMultiply,
+  multiplyMatrices,
+  toWorldView,
+  transformDirMatrix4,
+  transformPointMatrix4,
+  unprojectScreenRay,
+} from './math.js';
 
 /**
  * Nodo base del grafo de escena (análogo a THREE.Object3D).
@@ -140,7 +151,87 @@ export class Object3D {
 }
 
 /**
- * Agrupación lógica de mallas y nodos (análogo a THREE.Group).
+ * Normaliza un color (`[r, g, b]`, hex numérico `0xffaa33` o string `'#ffaa33'`) a tupla `[r, g, b]` 0..1.
+ * @param {number[]|number|string} [color=[1, 1, 1]]
+ * @returns {[number, number, number]}
+ */
+export function normalizeColorRGB(color = [1, 1, 1]) {
+  if (Array.isArray(color) && color.length >= 3) {
+    return [Number(color[0]) || 0, Number(color[1]) || 0, Number(color[2]) || 0];
+  }
+  if (typeof color === 'number') {
+    return [
+      ((color >> 16) & 255) / 255,
+      ((color >> 8) & 255) / 255,
+      (color & 255) / 255,
+    ];
+  }
+  if (typeof color === 'string') {
+    const m = color.trim().match(/^#?([0-9a-f]{6})$/i);
+    if (m) {
+      const v = m[1];
+      return [
+        parseInt(v.substring(0, 2), 16) / 255,
+        parseInt(v.substring(2, 4), 16) / 255,
+        parseInt(v.substring(4, 6), 16) / 255,
+      ];
+    }
+  }
+  return [1, 1, 1];
+}
+
+/**
+ * Fuente de luz puntual 3D (análogo a THREE.PointLight).
+ * Puede añadirse directo a `Scene`, a un `Group`, o como hija de cualquier malla (`mesh.add(light)`).
+ */
+export class PointLight extends Object3D {
+  /**
+   * Acepta estilo Three.js posicional `new PointLight(0xffaa33, 1.5, 25, 2)` o un objeto de opciones.
+   * @param {number[]|number|string|object} [colorOrOptions=[1, 1, 1]] Color o `{ color, intensity, distance, decay, name }`.
+   * @param {number} [intensity=1.0] Multiplicador de brillo.
+   * @param {number} [distance=0] Alcance máximo (`0` = alcance infinito con atenuación suave).
+   * @param {number} [decay=2.0] Exponente de atenuación por distancia.
+   */
+  constructor(colorOrOptions = [1, 1, 1], intensity = 1.0, distance = 0, decay = 2.0) {
+    const isOpts =
+      colorOrOptions &&
+      typeof colorOrOptions === 'object' &&
+      !Array.isArray(colorOrOptions);
+
+    super(isOpts && colorOrOptions.name ? colorOrOptions.name : 'PointLight');
+    /** @type {boolean} */
+    this.isPointLight = true;
+    /** @type {boolean} */
+    this.castShadow = false;
+
+    if (isOpts) {
+      /** @type {[number, number, number]} */
+      this.color = normalizeColorRGB(colorOrOptions.color ?? [1, 1, 1]);
+      /** @type {number} */
+      this.intensity = colorOrOptions.intensity ?? 1.0;
+      /** @type {number} */
+      this.distance = colorOrOptions.distance ?? 0;
+      /** @type {number} */
+      this.decay = colorOrOptions.decay ?? 2.0;
+    } else {
+      this.color = normalizeColorRGB(colorOrOptions);
+      this.intensity = intensity;
+      this.distance = distance;
+      this.decay = decay;
+    }
+  }
+
+  /**
+   * Actualiza el color de la luz puntual aceptando `[r, g, b]`, `#rrggbb` o `0xrrggbb`.
+   * @param {number[]|number|string} color
+   */
+  setColor(color) {
+    this.color = normalizeColorRGB(color);
+  }
+}
+
+/**
+ * Agrupación lógica de mallas, luces y nodos (análogo a THREE.Group).
  */
 export class Group extends Object3D {
   /**
@@ -166,11 +257,12 @@ export class Scene extends Object3D {
   }
 
   /**
-   * Recolecta las mallas visibles renderizables de la escena con su `modelMatrix` mundial actualizada.
-   * @returns {object[]}
+   * Recorre la jerarquía y devuelve mallas renderizables y luces puntuales con sus matrices/posiciones mundiales.
+   * @returns {{ renderables: object[], pointLights: Array<{ light: PointLight, worldPosition: [number, number, number] }> }}
    */
-  collectRenderables() {
+  collectSceneData() {
     const renderables = [];
+    const pointLights = [];
 
     const visit = (node, parentMatrix, parentVisible) => {
       if (!node) return;
@@ -185,6 +277,13 @@ export class Scene extends Object3D {
         renderables.push(node);
       }
 
+      if (node.isPointLight) {
+        pointLights.push({
+          light: node,
+          worldPosition: [world[0][3], world[1][3], world[2][3]],
+        });
+      }
+
       if (Array.isArray(node.children)) {
         for (const child of node.children) {
           visit(child, world, isVisible);
@@ -193,7 +292,15 @@ export class Scene extends Object3D {
     };
 
     visit(this, null, true);
-    return renderables;
+    return { renderables, pointLights };
+  }
+
+  /**
+   * Recolecta las mallas visibles renderizables de la escena con su `modelMatrix` mundial actualizada.
+   * @returns {object[]}
+   */
+  collectRenderables() {
+    return this.collectSceneData().renderables;
   }
 }
 
@@ -510,3 +617,128 @@ export class OrbitControls {
     this.domElement.removeEventListener('touchend', this._onTouchEnd);
   }
 }
+
+/**
+ * Lanzador de rayos para selección interactiva de mallas y voxels en pantalla (análogo a THREE.Raycaster).
+ */
+export class Raycaster {
+  constructor() {
+    /** @type {{ origin: [number, number, number], direction: [number, number, number] }} */
+    this.ray = {
+      origin: [0, 0, 0],
+      direction: [0, 0, -1],
+    };
+  }
+
+  /**
+   * Configura el rayo mundial desde coordenadas normalizadas de pantalla `(-1..1)` y una `PerspectiveCamera`.
+   * @param {{ x: number, y: number }} coords Coordenadas NDC (`x` e `y` en rango `-1..1`).
+   * @param {PerspectiveCamera} camera Cámara activa.
+   * @returns {this}
+   */
+  setFromCamera(coords, camera) {
+    if (!camera) return this;
+    if (!camera.projectionMatrix || camera.projectionMatrix.length === 0) {
+      camera.updateProjectionMatrix();
+    }
+    if (camera.dirty || !camera.viewMatrix || camera.viewMatrix.length === 0) {
+      camera.updateViewMatrix();
+    }
+    const ray = unprojectScreenRay(coords.x, coords.y, camera.projectionMatrix, camera.viewMatrix);
+    if (ray) {
+      this.ray = ray;
+    }
+    return this;
+  }
+
+  /**
+   * Calcula todas las intersecciones del rayo con una malla (y opcionalmente sus hijos), ordenadas por distancia.
+   * @param {object} object Malla u objeto `Object3D`.
+   * @param {boolean} [recursive=false] Si `true`, evalúa también los nodos hijos.
+   * @returns {Array<{ distance: number, point: [number, number, number], mesh: object, voxelKey: string|null, faceIndex: number }>}
+   */
+  intersectObject(object, recursive = false) {
+    const hits = [];
+    this._intersectNode(object, recursive, hits);
+    hits.sort((a, b) => a.distance - b.distance);
+    return hits;
+  }
+
+  /**
+   * Calcula intersecciones contra un arreglo de mallas u objetos `Object3D`, ordenadas de más cercana a más lejana.
+   * @param {Array<object>} objects
+   * @param {boolean} [recursive=false]
+   * @returns {Array<{ distance: number, point: [number, number, number], mesh: object, voxelKey: string|null, faceIndex: number }>}
+   */
+  intersectObjects(objects, recursive = false) {
+    const hits = [];
+    if (!Array.isArray(objects)) return hits;
+    for (const obj of objects) {
+      this._intersectNode(obj, recursive, hits);
+    }
+    hits.sort((a, b) => a.distance - b.distance);
+    return hits;
+  }
+
+  _intersectNode(node, recursive, hits) {
+    if (!node || node.visible === false) return;
+
+    if (node.vertices && node.indices && node.indices.length >= 3) {
+      const modelMat = node.modelMatrix || toWorldView(node);
+      const invMat = invertMatrix4(modelMat);
+      if (invMat) {
+        const localOrig = transformPointMatrix4(this.ray.origin, invMat);
+        const localDir = transformDirMatrix4(this.ray.direction, invMat);
+        const verts = node.vertices;
+        const indices = node.indices;
+        const vertexVoxels = node.vertexVoxels || null;
+
+        for (let i = 0; i < indices.length; i += 3) {
+          const i0 = indices[i];
+          const i1 = indices[i + 1];
+          const i2 = indices[i + 2];
+          const p0 = i0 * 3;
+          const p1 = i1 * 3;
+          const p2 = i2 * 3;
+
+          const t = intersectRayTriangle(
+            localOrig,
+            localDir,
+            verts[p0],
+            verts[p0 + 1],
+            verts[p0 + 2],
+            verts[p1],
+            verts[p1 + 1],
+            verts[p1 + 2],
+            verts[p2],
+            verts[p2 + 1],
+            verts[p2 + 2]
+          );
+
+          if (t !== null) {
+            const point = [
+              this.ray.origin[0] + this.ray.direction[0] * t,
+              this.ray.origin[1] + this.ray.direction[1] * t,
+              this.ray.origin[2] + this.ray.direction[2] * t,
+            ];
+            const voxelKey = vertexVoxels ? vertexVoxels[i0] || vertexVoxels[i1] || vertexVoxels[i2] || null : null;
+            hits.push({
+              distance: t,
+              point,
+              mesh: node,
+              voxelKey,
+              faceIndex: Math.floor(i / 3),
+            });
+          }
+        }
+      }
+    }
+
+    if (recursive && Array.isArray(node.children)) {
+      for (const child of node.children) {
+        this._intersectNode(child, true, hits);
+      }
+    }
+  }
+}
+

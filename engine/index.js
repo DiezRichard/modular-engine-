@@ -9,6 +9,7 @@ export {
   GEOMETRY_PRESETS,
   LightingMode,
   MATERIAL_PRESETS,
+  MAX_POINT_LIGHTS,
   MODEL_PRESETS,
   MaterialType,
   RADIAN,
@@ -20,9 +21,12 @@ export {
 export {
   Object3D,
   Group,
+  PointLight,
   Scene,
   PerspectiveCamera,
   OrbitControls,
+  Raycaster,
+  normalizeColorRGB,
 } from './scene.js';
 
 export {
@@ -49,12 +53,17 @@ export {
   computeRotationMatrixXYZ,
   createRotationMatrix,
   getMeshesBounds,
+  intersectRayTriangle,
+  invertMatrix4,
   lookAt,
   matrixMultiply,
   multiplyMatrices,
   orthoMatrixRowMajor,
   precalcularNormal,
   toWorldView,
+  transformDirMatrix4,
+  transformPointMatrix4,
   transposeMatrix,
+  unprojectScreenRay,
   updateMeshNormals,
 } from './math.js';

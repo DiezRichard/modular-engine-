@@ -92,19 +92,40 @@ requestAnimationFrame(animate);
 - **`renderer.setSize(width, height)`**: Cambia explícitamente el tamaño CSS del viewport.
 - **`renderer.setResFactor(factor)`**: Escala de resolución interna (`1` a `4`).
 - **`renderer.setLightingMode(mode)`**: Cambia entre `LightingMode.Vertex` (`'vertex'`) y `LightingMode.Pixel` (`'pixel'`).
+- **`renderer.setDirectionalLight({ direction, color, ambientColor, intensity })`**: Configura la luz direccional global y su intensidad.
 - **`renderer.setShadowResolution(size)`**: Configura sombras en `ShadowResolution.Off` (`0`), `Low` (`1024`), `Medium` (`2048`) o `High` (`4096`).
 - **`renderer.setShadowBounds(center, radius)`**: Ajusta el frustum ortográfico del shadow map al volumen de la escena.
 - **`renderer.dispose()`**: Limpia listeners de `webglcontextlost` / `webglcontextrestored`.
 
 ---
 
-### `Scene`, `Group`, `Object3D`
+### `Scene`, `Group`, `Object3D`, `PointLight`
 
-- **`add(...objects)`**: Agrega mallas o grupos hijos al nodo.
+- **`add(...objects)`**: Agrega mallas, grupos o luces (`PointLight`) hijas al nodo (incluyendo `mesh.add(pointLight)`).
 - **`remove(...objects)`**: Desvincula hijos.
 - **`clear()`**: Elimina todos los hijos directos.
 - **`traverse(callback)`**: Ejecuta `callback(node)` recursivamente sobre toda la jerarquía.
-- **Propiedades transformables**: `position: { x, y, z }`, `rotation: { x, y, z }`, `scale: number`, `visible: boolean`, `castShadow: boolean`.
+- **Propiedades transformables / emissive**: `position: { x, y, z }`, `rotation: { x, y, z }`, `scale: number`, `visible: boolean`, `castShadow: boolean`, `emissive: [r, g, b]`, `emissiveIntensity: number`.
+
+#### Ejemplo: usar un objeto/modelo como fuente de luz (`PointLight` + `emissive`)
+
+```js
+import { PointLight } from './engine/index.js';
+
+// El modelo brilla por sí mismo y emite luz a su alrededor (hasta 8 PointLights simultáneas)
+const crystalLight = new PointLight({
+  color: '#ff9933', // o [1.0, 0.6, 0.2] o 0xff9933
+  intensity: 2.2,
+  distance: 35,     // 0 = alcance infinito
+  decay: 2,
+});
+crystalLight.position = { x: 0, y: 2, z: 0 };
+
+crystalMesh.emissive = [1.0, 0.5, 0.1];
+crystalMesh.emissiveIntensity = 0.85;
+crystalMesh.add(crystalLight);
+scene.add(crystalMesh);
+```
 
 ---
 
@@ -139,10 +160,32 @@ requestAnimationFrame(animate);
 - **`setCustomGeometry({ subdivisions, roundingFactor, bulgeAmount, cellSpacingFactor })`**: Valores personalizados sin modificar los presets originales.
 - **`setRoundType(roundType)`**: `RoundType.Edges` (`'edges'`), `RoundType.Faces` (`'faces'`) o `RoundType.InvertedFaces` (`'invertedFaces'`).
 - **`getPresetSnapshot()`**: Devuelve los valores activos de subdivisión, redondeo, bulge y espaciado.
-- **`loadJsonToProgram(path, materialType, extras)`**: Descarga/parsea un JSON voxel, genera geometría, calcula normales, sube buffers a WebGL2 y devuelve `Promise<Mesh[]>`.
+- **`loadJsonToProgram(path, materialType, extras)`**: Descarga/parsea un JSON voxel, genera geometría, calcula normales, sube buffers a WebGL2 y aplica automáticamente `extras.lightConfig` o `json.lightConfig`.
+- **`applyLightConfig(meshes, lightConfig)`**: Marca emisivos únicamente los voxels seleccionados (`[sprite, layer, row, col]`) y adjunta hasta 8 `PointLight`s distribuidas por sprite.
 - **`createCubeRing(numCubes, radius, scale, materialType)`**: Crea la malla procedural de anillo.
 - **`createTorusMesh(numSegments, numTubeSegments, majorRadius, minorRadius, scale, materialType)`**: Crea la malla procedural de toroide.
 - **`clearMeshes()`**: Elimina buffers GPU de las mallas cargadas.
+
+#### `Raycaster` y formato portátil `lightConfig`
+
+```js
+import { Raycaster } from './engine/index.js';
+
+const raycaster = new Raycaster();
+raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+const hits = raycaster.intersectObjects(meshes);
+if (hits[0]?.voxelKey) {
+  const [layer, row, col] = hits[0].voxelKey.split(',').map(Number);
+  loader.applyLightConfig(meshes, {
+    color: '#ff9d2e',
+    intensity: 2.5,
+    distance: 24,
+    decay: 1.8,
+    emissive: 1.25,
+    voxels: [[hits[0].mesh.spriteIndex, layer, row, col]],
+  });
+}
+```
 
 ---
 

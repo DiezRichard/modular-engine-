@@ -1,4 +1,11 @@
-import { DOTS_OFF_STEP, DOTS_ON_STEP, LightingMode, RADIAN, ShadowResolution } from './constants.js';
+import {
+  DOTS_OFF_STEP,
+  DOTS_ON_STEP,
+  LightingMode,
+  MAX_POINT_LIGHTS,
+  RADIAN,
+  ShadowResolution,
+} from './constants.js';
 import {
   createRotationMatrix,
   lookAt,
@@ -70,7 +77,10 @@ export class VoxelEngine {
     };
 
     this.light = {
-      dir: [-0.1, 1.0, 0.1],
+      dir: options.lightDir ?? [-0.1, 1.0, 0.1],
+      color: options.lightColor ?? null,
+      ambientColor: options.ambientColor ?? null,
+      intensity: options.lightIntensity ?? 1.0,
       eyeOffset: [-15, 50, 20],
       targetOffset: [20, -20, -20],
       span: 60,
@@ -85,6 +95,9 @@ export class VoxelEngine {
     this._tempModelMatrix = new Float32Array(16);
     this._tempViewMatrix = new Float32Array(16);
     this._tempProjMatrix = new Float32Array(16);
+    this._pointLightPosBuf = new Float32Array(MAX_POINT_LIGHTS * 3);
+    this._pointLightColorBuf = new Float32Array(MAX_POINT_LIGHTS * 3);
+    this._pointLightParamBuf = new Float32Array(MAX_POINT_LIGHTS * 3);
 
     this.resources = {
       cameraShaderProgram: null,
@@ -94,9 +107,11 @@ export class VoxelEngine {
       positionAttributeLocation: -1,
       colorAttributeLocation: -1,
       normalAttributeLocation: -1,
+      emissiveAttributeLocation: -1,
       projectionUniformLocation: null,
       viewMatrixUniformLocation: null,
       modelMatrixUniformLocation: null,
+      lightDir1Location: null,
       viewPosLocation: null,
       ambientColorLocation: null,
       lightColorLocation: null,
@@ -104,6 +119,12 @@ export class VoxelEngine {
       ambientStrengthLocation: null,
       diffuseStrengthLocation: null,
       specularStrengthLocation: null,
+      uPointLightCountLocation: null,
+      uPointLightPositionsLocation: null,
+      uPointLightColorsLocation: null,
+      uPointLightParamsLocation: null,
+      uEmissiveLocation: null,
+      uEmissiveIntensityLocation: null,
       camPosZLocation: null,
       tileScaleLocation: null,
       uIsCell: null,
@@ -265,12 +286,13 @@ export class VoxelEngine {
     resources.positionAttributeLocation = gl.getAttribLocation(program, 'position');
     resources.colorAttributeLocation = gl.getAttribLocation(program, 'color');
     resources.normalAttributeLocation = gl.getAttribLocation(program, 'normal');
+    resources.emissiveAttributeLocation = gl.getAttribLocation(program, 'aEmissive');
 
     resources.projectionUniformLocation = gl.getUniformLocation(program, 'projection');
     resources.viewMatrixUniformLocation = gl.getUniformLocation(program, 'viewMatrix');
     resources.modelMatrixUniformLocation = gl.getUniformLocation(program, 'modelMatrix');
 
-    const lightDir1Location = gl.getUniformLocation(program, 'lightDir1');
+    resources.lightDir1Location = gl.getUniformLocation(program, 'lightDir1');
     resources.viewPosLocation = gl.getUniformLocation(program, 'viewPos');
     resources.ambientColorLocation = gl.getUniformLocation(program, 'ambientColor');
     resources.lightColorLocation = gl.getUniformLocation(program, 'lightColor');
@@ -278,6 +300,13 @@ export class VoxelEngine {
     resources.ambientStrengthLocation = gl.getUniformLocation(program, 'ambientStrength');
     resources.diffuseStrengthLocation = gl.getUniformLocation(program, 'diffuseStrength');
     resources.specularStrengthLocation = gl.getUniformLocation(program, 'specularStrength');
+
+    resources.uPointLightCountLocation = gl.getUniformLocation(program, 'uPointLightCount');
+    resources.uPointLightPositionsLocation = gl.getUniformLocation(program, 'uPointLightPositions[0]');
+    resources.uPointLightColorsLocation = gl.getUniformLocation(program, 'uPointLightColors[0]');
+    resources.uPointLightParamsLocation = gl.getUniformLocation(program, 'uPointLightParams[0]');
+    resources.uEmissiveLocation = gl.getUniformLocation(program, 'uEmissive');
+    resources.uEmissiveIntensityLocation = gl.getUniformLocation(program, 'uEmissiveIntensity');
 
     resources.camPosZLocation = gl.getUniformLocation(program, 'camPosZ');
     resources.tileScaleLocation = gl.getUniformLocation(program, 'tileScale');
@@ -292,11 +321,14 @@ export class VoxelEngine {
     resources.uUseShadowsLocation = gl.getUniformLocation(program, 'uUseShadows');
     resources.uPerPixelLightingLocation = gl.getUniformLocation(program, 'uPerPixelLighting');
 
-    gl.uniform3f(lightDir1Location, this.light.dir[0], this.light.dir[1], this.light.dir[2]);
+    gl.uniform3f(resources.lightDir1Location, this.light.dir[0], this.light.dir[1], this.light.dir[2]);
     gl.uniform3f(resources.viewPosLocation, 0.0, 0.0, 0.0);
     gl.uniform3f(resources.ambientColorLocation, 1.0, 1.0, 1.0);
     gl.uniform3f(resources.lightColorLocation, 1.0, 1.0, 0.95);
     gl.uniform1f(resources.shininessLocation, 100.0);
+    gl.uniform1i(resources.uPointLightCountLocation, 0);
+    gl.uniform3f(resources.uEmissiveLocation, 0.0, 0.0, 0.0);
+    gl.uniform1f(resources.uEmissiveIntensityLocation, 1.0);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, resources.shadowDepthTexture);
@@ -453,6 +485,31 @@ export class VoxelEngine {
   }
 
   /**
+   * Ajusta la luz direccional global (dirección, color principal, color ambiental e intensidad).
+   * @param {object} [params]
+   * @param {[number, number, number]} [params.direction] Vector de dirección hacia la luz.
+   * @param {[number, number, number]|null} [params.color] Color RGB `[r, g, b]` (o `null` para usar el de cada malla).
+   * @param {[number, number, number]|null} [params.ambientColor] Color ambiental RGB `[r, g, b]` (o `null` para usar el de cada malla).
+   * @param {number} [params.intensity] Multiplicador de intensidad de sol/ambiente (`1.0` por defecto).
+   */
+  setDirectionalLight({ direction, color, ambientColor, intensity } = {}) {
+    if (Array.isArray(direction) && direction.length >= 3) {
+      this.light.dir = [Number(direction[0]) || 0, Number(direction[1]) || 0, Number(direction[2]) || 0];
+    }
+    if (color !== undefined) {
+      this.light.color = color ? [Number(color[0]) || 0, Number(color[1]) || 0, Number(color[2]) || 0] : null;
+    }
+    if (ambientColor !== undefined) {
+      this.light.ambientColor = ambientColor
+        ? [Number(ambientColor[0]) || 0, Number(ambientColor[1]) || 0, Number(ambientColor[2]) || 0]
+        : null;
+    }
+    if (intensity !== undefined) {
+      this.light.intensity = Math.max(0, Number(intensity) || 0);
+    }
+  }
+
+  /**
    * Ajusta el frustum ortográfico del shadow map alrededor del volumen de la escena.
    * @param {{ x: number, y: number, z: number }} [center]
    * @param {number} [radius=25]
@@ -549,14 +606,43 @@ export class VoxelEngine {
     gl.enableVertexAttribArray(resources.normalAttributeLocation);
     gl.vertexAttribPointer(resources.normalAttributeLocation, 3, gl.FLOAT, false, 0, 0);
 
+    if (resources.emissiveAttributeLocation !== -1) {
+      if (mesh.emissiveBuffer) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.emissiveBuffer);
+        gl.enableVertexAttribArray(resources.emissiveAttributeLocation);
+        gl.vertexAttribPointer(resources.emissiveAttributeLocation, 1, gl.FLOAT, false, 0, 0);
+      } else {
+        gl.disableVertexAttribArray(resources.emissiveAttributeLocation);
+        gl.vertexAttrib1f(resources.emissiveAttributeLocation, 1.0);
+      }
+    }
+
+    const sunIntensity = this.light.intensity ?? 1.0;
+    const baseAmbient = this.light.ambientColor ?? mesh.ambientColor;
+    const baseLight = this.light.color ?? mesh.lightColor;
+
     gl.uniform3fv(resources.viewPosLocation, mesh.viewPos);
-    gl.uniform3fv(resources.ambientColorLocation, mesh.ambientColor);
-    gl.uniform3fv(resources.lightColorLocation, mesh.lightColor);
+    gl.uniform3f(
+      resources.ambientColorLocation,
+      (baseAmbient[0] || 0) * sunIntensity,
+      (baseAmbient[1] || 0) * sunIntensity,
+      (baseAmbient[2] || 0) * sunIntensity
+    );
+    gl.uniform3f(
+      resources.lightColorLocation,
+      (baseLight[0] || 0) * sunIntensity,
+      (baseLight[1] || 0) * sunIntensity,
+      (baseLight[2] || 0) * sunIntensity
+    );
 
     gl.uniform1f(resources.ambientStrengthLocation, mesh.ambientStrength);
     gl.uniform1f(resources.diffuseStrengthLocation, mesh.diffuseStrength);
     gl.uniform1f(resources.specularStrengthLocation, mesh.specularStrength);
     gl.uniform1f(resources.shininessLocation, mesh.shininess);
+
+    const emissive = Array.isArray(mesh.emissive) ? mesh.emissive : [0.0, 0.0, 0.0];
+    gl.uniform3f(resources.uEmissiveLocation, emissive[0] || 0, emissive[1] || 0, emissive[2] || 0);
+    gl.uniform1f(resources.uEmissiveIntensityLocation, mesh.emissiveIntensity ?? 1.0);
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
     gl.drawElements(gl.TRIANGLES, mesh.vertexCount, mesh.indexType || gl.UNSIGNED_SHORT, 0);
@@ -598,23 +684,40 @@ export class VoxelEngine {
 
   /**
    * Renderiza una escena (`Scene` + `PerspectiveCamera`) o un arreglo plano de mallas.
+   * Recolecta automáticamente nodos `PointLight` presentes en la escena o pasados en `options.pointLights`.
    * @param {Array|object} sceneOrMeshes Instancia de `Scene` (o nodo `Object3D`) o array de mallas.
    * @param {object} [camera] Instancia opcional de `PerspectiveCamera`.
+   * @param {object} [options] Opciones adicionales (p. ej. `{ pointLights }`).
    */
-  render(sceneOrMeshes = [], camera = null) {
+  render(sceneOrMeshes = [], camera = null, options = {}) {
     if (this.contextLost) return;
     const { gl, resources } = this;
 
-    const isSceneNode =
+    const hasCollectSceneData =
       sceneOrMeshes &&
       !Array.isArray(sceneOrMeshes) &&
-      typeof sceneOrMeshes.collectRenderables === 'function';
+      typeof sceneOrMeshes.collectSceneData === 'function';
 
-    const meshes = isSceneNode
-      ? sceneOrMeshes.collectRenderables()
-      : Array.isArray(sceneOrMeshes)
-        ? sceneOrMeshes
-        : [sceneOrMeshes];
+    const isSceneNode =
+      hasCollectSceneData ||
+      (sceneOrMeshes &&
+        !Array.isArray(sceneOrMeshes) &&
+        typeof sceneOrMeshes.collectRenderables === 'function');
+
+    let meshes = [];
+    let pointLights = Array.isArray(options.pointLights) ? options.pointLights : [];
+
+    if (hasCollectSceneData) {
+      const sceneData = sceneOrMeshes.collectSceneData();
+      meshes = sceneData.renderables;
+      if (pointLights.length === 0) {
+        pointLights = sceneData.pointLights;
+      }
+    } else if (isSceneNode) {
+      meshes = sceneOrMeshes.collectRenderables();
+    } else {
+      meshes = Array.isArray(sceneOrMeshes) ? sceneOrMeshes : [sceneOrMeshes];
+    }
 
     if (camera) {
       const aspect = gl.canvas.width / Math.max(1, gl.canvas.height);
@@ -694,6 +797,42 @@ export class VoxelEngine {
 
     this._tempViewMatrix.set(transposeMatrix(this.viewMatrix));
     gl.uniformMatrix4fv(resources.viewMatrixUniformLocation, false, this._tempViewMatrix);
+    gl.uniform3f(resources.lightDir1Location, this.light.dir[0], this.light.dir[1], this.light.dir[2]);
+
+    const activePointLights = Math.min(MAX_POINT_LIGHTS, pointLights.length);
+    gl.uniform1i(resources.uPointLightCountLocation, activePointLights);
+    if (activePointLights > 0) {
+      const vm = this.viewMatrix;
+      for (let i = 0; i < activePointLights; i++) {
+        const entry = pointLights[i];
+        const lightObj = entry.light || entry;
+        const wp = entry.worldPosition || [
+          lightObj.position?.x || 0,
+          lightObj.position?.y || 0,
+          lightObj.position?.z || 0,
+        ];
+        const wx = wp[0];
+        const wy = wp[1];
+        const wz = wp[2];
+
+        const base = i * 3;
+        this._pointLightPosBuf[base] = vm[0][0] * wx + vm[0][1] * wy + vm[0][2] * wz + vm[0][3];
+        this._pointLightPosBuf[base + 1] = vm[1][0] * wx + vm[1][1] * wy + vm[1][2] * wz + vm[1][3];
+        this._pointLightPosBuf[base + 2] = vm[2][0] * wx + vm[2][1] * wy + vm[2][2] * wz + vm[2][3];
+
+        const col = lightObj.color || [1.0, 1.0, 1.0];
+        this._pointLightColorBuf[base] = col[0] ?? 1.0;
+        this._pointLightColorBuf[base + 1] = col[1] ?? 1.0;
+        this._pointLightColorBuf[base + 2] = col[2] ?? 1.0;
+
+        this._pointLightParamBuf[base] = lightObj.intensity ?? 1.0;
+        this._pointLightParamBuf[base + 1] = lightObj.distance ?? 0.0;
+        this._pointLightParamBuf[base + 2] = lightObj.decay ?? 2.0;
+      }
+      gl.uniform3fv(resources.uPointLightPositionsLocation, this._pointLightPosBuf);
+      gl.uniform3fv(resources.uPointLightColorsLocation, this._pointLightColorBuf);
+      gl.uniform3fv(resources.uPointLightParamsLocation, this._pointLightParamBuf);
+    }
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, resources.shadowDepthTexture);

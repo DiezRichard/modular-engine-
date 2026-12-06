@@ -48,6 +48,11 @@ body {
   cursor: grabbing;
 }
 
+.viewport-canvas.is-picking,
+.viewport-canvas.is-picking:active {
+  cursor: crosshair;
+}
+
 .top-bar {
   position: fixed;
   top: 16px;
@@ -313,6 +318,64 @@ body {
 .seg-btn.is-active {
   background: var(--accent);
   color: var(--accent-text);
+}
+
+.seg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.seg-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.light-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.color-swatch-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-swatch-wrap input[type='color'] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.light-json-box {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.light-json-box[hidden] {
+  display: none;
 }
 
 .preset-readouts {

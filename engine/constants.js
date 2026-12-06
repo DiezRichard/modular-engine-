@@ -2,6 +2,7 @@ export const RADIAN = Math.PI / 180;
 
 export const DOTS_OFF_STEP = 1;
 export const DOTS_ON_STEP = 2;
+export const MAX_POINT_LIGHTS = 8;
 
 export const MaterialType = Object.freeze({
   Metal: 'metal',

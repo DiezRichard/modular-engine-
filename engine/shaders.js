@@ -1,9 +1,13 @@
 export const VERTEX_SHADER_LIGHT_SINGLE = `#version 300 es
 precision highp float;
+precision highp int;
+
+#define MAX_POINT_LIGHTS 8
 
 in vec3 position;
 in vec4 color;
 in vec3 normal;
+in float aEmissive;
 
 uniform mat4 projection;
 uniform mat4 viewMatrix;
@@ -21,20 +25,28 @@ uniform float diffuseStrength;
 uniform float specularStrength;
 uniform float shininess;
 
+uniform int uPointLightCount;
+uniform vec3 uPointLightPositions[MAX_POINT_LIGHTS];
+uniform vec3 uPointLightColors[MAX_POINT_LIGHTS];
+uniform vec3 uPointLightParams[MAX_POINT_LIGHTS];
+
 uniform float camPosZ;
 uniform float tileScale;
 
 uniform int isCell;
 uniform float uPerPixelLighting;
 
-out vec4 vColor;
 out vec4 vBaseColor;
 out vec3 vNormView;
 out vec3 vFragPosView;
 out vec3 vLightDirView;
 out vec4 vFragPosLightSpace;
+out vec3 vAmbientAndDirColor;
+out vec3 vPointLightColor;
+out float vEmissive;
 
 void main(){
+    vEmissive = aEmissive;
     vec3 norm = mat3(viewMatrix * modelMatrix) * normal;
     vec3 light1 = mat3(viewMatrix) * lightDir1;
     vec3 fragPosView = vec3(viewMatrix * (modelMatrix * vec4(position, 1.0)));
@@ -81,17 +93,42 @@ void main(){
         vec3 nNorm = normalize(norm);
         vec3 nLight1 = normalize(light1);
         vec3 viewDir = normalize(viewPos - fragPosView);
+        float safeShininess = max(shininess, 1.0);
 
         float diff = max(dot(nNorm, nLight1), 0.0);
-        float spec = pow(max(dot(nNorm, normalize(nLight1 + viewDir)), 0.0), shininess);
+        float spec = pow(max(dot(nNorm, normalize(nLight1 + viewDir)), 0.0), safeShininess);
 
         vec3 ambient  = ambientColor * ambientStrength;
         vec3 diffuse  = lightColor * diff * diffuseStrength;
         vec3 specular = lightColor * spec * specularStrength;
-        vec3 lighting = ambient + diffuse + specular;
-        vColor = vec4(lighting * baseColor, color.a);
+        vAmbientAndDirColor = ambient + diffuse + specular;
+
+        vec3 pointAccum = vec3(0.0);
+        for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
+            if (i >= uPointLightCount) break;
+            vec3 toLight = uPointLightPositions[i] - fragPosView;
+            float dist = length(toLight);
+            vec3 pDir = dist > 0.0001 ? (toLight / dist) : vec3(0.0, 1.0, 0.0);
+            float intensity = uPointLightParams[i].x;
+            float range = uPointLightParams[i].y;
+            float decay = max(uPointLightParams[i].z, 0.01);
+
+            float atten = 1.0;
+            if (range > 0.0) {
+                atten = pow(clamp(1.0 - dist / range, 0.0, 1.0), decay);
+            } else {
+                atten = 1.0 / (1.0 + 0.04 * dist + 0.01 * pow(dist, decay));
+            }
+
+            float pDiff = max(dot(nNorm, pDir), 0.0);
+            float pSpec = pow(max(dot(nNorm, normalize(pDir + viewDir)), 0.0), safeShininess);
+            vec3 pCol = uPointLightColors[i] * intensity * atten;
+            pointAccum += pCol * (pDiff * diffuseStrength + pSpec * specularStrength);
+        }
+        vPointLightColor = pointAccum;
     } else {
-        vColor = vBaseColor;
+        vAmbientAndDirColor = vec3(0.0);
+        vPointLightColor = vec3(0.0);
     }
 
     vFragPosLightSpace = lightMatrix * modelMatrix * vec4(position, 1.0);
@@ -101,13 +138,18 @@ void main(){
 
 export const FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
+precision highp int;
 
-in vec4 vColor;
+#define MAX_POINT_LIGHTS 8
+
 in vec4 vBaseColor;
 in vec3 vNormView;
 in vec3 vFragPosView;
 in vec3 vLightDirView;
 in vec4 vFragPosLightSpace;
+in vec3 vAmbientAndDirColor;
+in vec3 vPointLightColor;
+in float vEmissive;
 
 uniform sampler2D shadowMap;
 uniform vec3 viewPos;
@@ -117,6 +159,13 @@ uniform float ambientStrength;
 uniform float diffuseStrength;
 uniform float specularStrength;
 uniform float shininess;
+
+uniform int uPointLightCount;
+uniform vec3 uPointLightPositions[MAX_POINT_LIGHTS];
+uniform vec3 uPointLightColors[MAX_POINT_LIGHTS];
+uniform vec3 uPointLightParams[MAX_POINT_LIGHTS];
+uniform vec3 uEmissive;
+uniform float uEmissiveIntensity;
 
 uniform float uDotStep;
 uniform float uDotRadius;
@@ -170,25 +219,52 @@ void main() {
     }
   }
 
-  vec4 litColor = vColor;
+  vec3 dirAndAmbient = vAmbientAndDirColor;
+  vec3 pointAccum = vPointLightColor;
+
   if (uPerPixelLighting > 0.5) {
     vec3 norm = normalize(vNormView);
     vec3 light1 = normalize(vLightDirView);
     vec3 viewDir = normalize(viewPos - vFragPosView);
+    float safeShininess = max(shininess, 1.0);
 
     float diff = max(dot(norm, light1), 0.0);
-    float spec = pow(max(dot(norm, normalize(light1 + viewDir)), 0.0), shininess);
+    float spec = pow(max(dot(norm, normalize(light1 + viewDir)), 0.0), safeShininess);
 
     vec3 ambient  = ambientColor * ambientStrength;
     vec3 diffuse  = lightColor * diff * diffuseStrength;
     vec3 specular = lightColor * spec * specularStrength;
-    vec3 lighting = ambient + diffuse + specular;
-    litColor = vec4(lighting * vBaseColor.rgb, vBaseColor.a);
+    dirAndAmbient = ambient + diffuse + specular;
+
+    pointAccum = vec3(0.0);
+    for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
+      if (i >= uPointLightCount) break;
+      vec3 toLight = uPointLightPositions[i] - vFragPosView;
+      float dist = length(toLight);
+      vec3 pDir = dist > 0.0001 ? (toLight / dist) : vec3(0.0, 1.0, 0.0);
+      float intensity = uPointLightParams[i].x;
+      float range = uPointLightParams[i].y;
+      float decay = max(uPointLightParams[i].z, 0.01);
+
+      float atten = 1.0;
+      if (range > 0.0) {
+        atten = pow(clamp(1.0 - dist / range, 0.0, 1.0), decay);
+      } else {
+        atten = 1.0 / (1.0 + 0.04 * dist + 0.01 * pow(dist, decay));
+      }
+
+      float pDiff = max(dot(norm, pDir), 0.0);
+      float pSpec = pow(max(dot(norm, normalize(pDir + viewDir)), 0.0), safeShininess);
+      vec3 pCol = uPointLightColors[i] * intensity * atten;
+      pointAccum += pCol * (pDiff * diffuseStrength + pSpec * specularStrength);
+    }
   }
 
   float shadow = calculateShadow();
-  vec3 finalColor = litColor.rgb * (1.0 - shadow);
-  fragColor = vec4(finalColor, litColor.a);
+  vec3 finalColor = dirAndAmbient * (1.0 - shadow) * vBaseColor.rgb
+                  + pointAccum * vBaseColor.rgb
+                  + uEmissive * uEmissiveIntensity * vEmissive;
+  fragColor = vec4(finalColor, vBaseColor.a);
 }
 `;
 

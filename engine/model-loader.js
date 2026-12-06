@@ -1,11 +1,13 @@
 import {
   GEOMETRY_PRESETS,
   MATERIAL_PRESETS,
+  MAX_POINT_LIGHTS,
   MaterialType,
   RAW_VOXEL_PRESET,
   RoundType,
 } from './constants.js';
 import { centerMeshOnGround, precalcularNormal } from './math.js';
+import { PointLight, normalizeColorRGB } from './scene.js';
 
 /**
  * Crea la estructura base de una malla voxel lista para subir a GPU o usar en un `Scene`/`Group`.
@@ -20,6 +22,10 @@ export function createMeshData(triangles, name, globalScale = 1) {
     position: { x: 0, y: 0, z: 0 },
     rotation: { x: 0, y: 0, z: 0 },
     scale: globalScale,
+    visible: true,
+    castShadow: true,
+    parent: null,
+    children: [],
     lightDir: [1.0, 1.0, 1.0],
     viewPos: [0.0, 0.0, 0.0],
     ambientColor: [0.9, 0.9, 0.9],
@@ -28,9 +34,17 @@ export function createMeshData(triangles, name, globalScale = 1) {
     diffuseStrength: 0.5,
     specularStrength: 0.5,
     shininess: 1,
+    emissive: [0.0, 0.0, 0.0],
+    emissiveIntensity: 1.0,
     normals: new Float32Array(0),
     vertices: new Float32Array(0),
     indices: new Float32Array(0),
+    emissiveWeights: null,
+    voxelVertexMap: null,
+    vertexVoxels: null,
+    voxelCenters: null,
+    spriteIndex: 0,
+    _voxelLightNodes: [],
     vertexCount: 0,
     uniqueVertexCount: 0,
     triangleCount: 0,
@@ -38,7 +52,46 @@ export function createMeshData(triangles, name, globalScale = 1) {
     vertexBuffer: null,
     normalBuffer: null,
     colorBuffer: null,
+    emissiveBuffer: null,
     indexBuffer: null,
+    add(...objects) {
+      for (const obj of objects) {
+        if (!obj || obj === this) continue;
+        if (obj.parent && typeof obj.parent.remove === 'function') {
+          obj.parent.remove(obj);
+        }
+        obj.parent = this;
+        this.children.push(obj);
+      }
+      return this;
+    },
+    remove(...objects) {
+      for (const obj of objects) {
+        const idx = this.children.indexOf(obj);
+        if (idx !== -1) {
+          this.children.splice(idx, 1);
+          if (obj.parent === this) obj.parent = null;
+        }
+      }
+      return this;
+    },
+    clear() {
+      for (const child of this.children) {
+        if (child && child.parent === this) child.parent = null;
+      }
+      this.children.length = 0;
+      return this;
+    },
+    traverse(callback) {
+      callback(this);
+      for (const child of this.children) {
+        if (child && typeof child.traverse === 'function') {
+          child.traverse(callback);
+        } else if (child) {
+          callback(child);
+        }
+      }
+    },
   });
 }
 
@@ -372,14 +425,21 @@ export function uploadMeshToGPU(mesh, gl) {
   const colors = [];
   const normals = [];
   const indices = [];
+  const voxelVertexMap = new Map();
+  const vertexVoxels = [];
+  let hasVoxelKeys = false;
   let indexCounter = 0;
 
-  const vertexKey = (v) => `${v.x}_${v.y}_${v.z}`;
+  const vertexKey = (v, triVoxelKey) =>
+    triVoxelKey ? `${triVoxelKey}_${v.x}_${v.y}_${v.z}` : `${v.x}_${v.y}_${v.z}`;
 
   for (const tri of mesh) {
     const triColor = tri.color || { r: 0.5, g: 0.5, b: 0.5, a: 1.0 };
+    const triVoxelKey = tri.voxelKey || null;
+    if (triVoxelKey) hasVoxelKeys = true;
+
     for (const v of tri) {
-      const key = vertexKey(v);
+      const key = vertexKey(v, triVoxelKey);
       let idx = vertexMap.get(key);
       if (idx === undefined) {
         idx = indexCounter++;
@@ -393,6 +453,15 @@ export function uploadMeshToGPU(mesh, gl) {
           triColor.b,
           triColor.a !== undefined ? triColor.a : 1.0
         );
+        vertexVoxels.push(triVoxelKey);
+        if (triVoxelKey) {
+          let list = voxelVertexMap.get(triVoxelKey);
+          if (!list) {
+            list = [];
+            voxelVertexMap.set(triVoxelKey, list);
+          }
+          list.push(idx);
+        }
       }
       indices.push(idx);
     }
@@ -405,6 +474,9 @@ export function uploadMeshToGPU(mesh, gl) {
   mesh.vertexCount = indices.length;
   mesh.uniqueVertexCount = indexCounter;
   mesh.triangleCount = Math.floor(indices.length / 3);
+  mesh.voxelVertexMap = hasVoxelKeys ? voxelVertexMap : null;
+  mesh.vertexVoxels = hasVoxelKeys ? vertexVoxels : null;
+  mesh.emissiveWeights = hasVoxelKeys ? new Float32Array(indexCounter) : null;
 
   mesh.vertexBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vertexBuffer);
@@ -417,6 +489,14 @@ export function uploadMeshToGPU(mesh, gl) {
   mesh.colorBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colorBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(colors), gl.STATIC_DRAW);
+
+  if (hasVoxelKeys) {
+    mesh.emissiveBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.emissiveBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.emissiveWeights, gl.DYNAMIC_DRAW);
+  } else {
+    mesh.emissiveBuffer = null;
+  }
 
   mesh.indexBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
@@ -439,10 +519,12 @@ export function disposeMesh(mesh, gl) {
   if (mesh.vertexBuffer) gl.deleteBuffer(mesh.vertexBuffer);
   if (mesh.normalBuffer) gl.deleteBuffer(mesh.normalBuffer);
   if (mesh.colorBuffer) gl.deleteBuffer(mesh.colorBuffer);
+  if (mesh.emissiveBuffer) gl.deleteBuffer(mesh.emissiveBuffer);
   if (mesh.indexBuffer) gl.deleteBuffer(mesh.indexBuffer);
   mesh.vertexBuffer = null;
   mesh.normalBuffer = null;
   mesh.colorBuffer = null;
+  mesh.emissiveBuffer = null;
   mesh.indexBuffer = null;
 }
 
@@ -673,6 +755,9 @@ export class VoxelModelLoader {
         return exteriorAir[(l + 1) * strideL + (row + 1) * pG + (col + 1)] === 0;
       };
 
+      const rawVoxelCenters = new Map();
+      const sp = scale * this.cellSpacingFactor;
+
       for (let layerIndex = 0; layerIndex < layerCount; layerIndex++) {
         const layer = layersData[layerIndex];
 
@@ -681,6 +766,13 @@ export class VoxelModelLoader {
             const cellIndex = i * gSize + j;
             const val = layer[cellIndex] || 0;
             if (val === 0) continue;
+
+            const voxelKey = `${layerIndex},${i},${j}`;
+            rawVoxelCenters.set(voxelKey, [
+              j * sp + scale * 0.5,
+              -(i * sp + scale * 0.5),
+              layerIndex * sp + scale * 0.5,
+            ]);
 
             const color = colors[val - 1] || { r: 0, g: 0, b: 0, a: 1 };
             const hiddenFaces = {
@@ -695,9 +787,9 @@ export class VoxelModelLoader {
             let tris = [];
             if (this.roundType === RoundType.Edges) {
               tris = createRoundedCubeTriangles(
-                j * scale * this.cellSpacingFactor,
-                i * scale * this.cellSpacingFactor,
-                layerIndex * scale * this.cellSpacingFactor,
+                j * sp,
+                i * sp,
+                layerIndex * sp,
                 scale,
                 this.subdivisions,
                 this.roundingFactor,
@@ -705,9 +797,9 @@ export class VoxelModelLoader {
               );
             } else {
               tris = createBulgedCubeTriangles(
-                j * scale * this.cellSpacingFactor,
-                i * scale * this.cellSpacingFactor,
-                layerIndex * scale * this.cellSpacingFactor,
+                j * sp,
+                i * sp,
+                layerIndex * sp,
                 scale,
                 this.bulgeAmount,
                 this.isInwardFaces || this.roundType === RoundType.InvertedFaces,
@@ -718,6 +810,7 @@ export class VoxelModelLoader {
 
             for (const tri of tris) {
               tri.color = color;
+              tri.voxelKey = voxelKey;
               spriteTris.push(tri);
             }
           }
@@ -726,6 +819,8 @@ export class VoxelModelLoader {
 
       const filteredTris = this._filterExteriorTriangles(spriteTris, layersData, gSize, scale);
       const spriteMesh = createMeshData(filteredTris, `${json.nameBase || 'sprite'}_${s}`, this.globalScale);
+      spriteMesh.spriteIndex = s;
+      spriteMesh.voxelCenters = rawVoxelCenters;
       meshesArray.push(spriteMesh);
     }
 
@@ -1031,7 +1126,17 @@ export class VoxelModelLoader {
     const meshList = this.loadJsonMeshes(json);
 
     meshList.forEach((mesh) => {
-      centerMeshOnGround(mesh);
+      const { offsetX, minY, offsetZ } = centerMeshOnGround(mesh);
+      if (mesh.voxelCenters) {
+        for (const [key, center] of mesh.voxelCenters.entries()) {
+          mesh.voxelCenters.set(key, [
+            center[0] - offsetX,
+            center[1] - minY,
+            center[2] - offsetZ,
+          ]);
+        }
+      }
+
       mesh.position = { x: 0, y: 0, z: 0 };
       mesh.rotation = { x: 0, y: 0, z: 0 };
       mesh.scale = this.globalScale;
@@ -1040,12 +1145,13 @@ export class VoxelModelLoader {
       mesh.ambientColor = [0.9, 0.9, 0.9];
       mesh.lightColor = [1.0, 1.0, 0.95];
 
+      const { lightConfig: extrasLightConfig, ...meshExtras } = extras || {};
       Object.assign(mesh, MATERIAL_PRESETS[materialType] || MATERIAL_PRESETS.plastic);
-      Object.assign(mesh, extras);
+      Object.assign(mesh, meshExtras);
 
-      if (extras.quality) {
-        mesh.quality = extras.quality;
-        mesh.name = `${mesh.name}_${extras.quality}`;
+      if (meshExtras.quality) {
+        mesh.quality = meshExtras.quality;
+        mesh.name = `${mesh.name}_${meshExtras.quality}`;
       }
 
       precalcularNormal(mesh);
@@ -1055,7 +1161,198 @@ export class VoxelModelLoader {
       this.meshes.push(mesh);
     });
 
+    const activeLightConfig = (extras && extras.lightConfig) || json.lightConfig || null;
+    if (activeLightConfig) {
+      this.applyLightConfig(meshList, activeLightConfig);
+      for (const mesh of meshList) {
+        mesh.appliedLightConfig = structuredClone(activeLightConfig);
+      }
+    }
+
     return meshList;
+  }
+
+  /**
+   * Aplica una configuración portátil de iluminación (`lightConfig`) a una o varias mallas cargadas.
+   * Marca emisivos únicamente los voxels seleccionados y adjunta nodos `PointLight` (muestreando hasta `MAX_POINT_LIGHTS` por sprite).
+   * @param {Array<object>|object} meshes Malla o lista de mallas de sprite.
+   * @param {object|null} lightConfig `{ color, intensity, distance, decay, emissive, voxels: Array<[sprite, layer, row, col]> }`.
+   * @returns {PointLight[]} Luces puntuales creadas y adjuntadas.
+   */
+  applyLightConfig(meshes, lightConfig) {
+    const meshList = Array.isArray(meshes) ? meshes : [meshes];
+
+    for (const mesh of meshList) {
+      if (!mesh) continue;
+      if (Array.isArray(mesh._voxelLightNodes)) {
+        for (const light of mesh._voxelLightNodes) {
+          if (typeof mesh.remove === 'function') {
+            mesh.remove(light);
+          }
+        }
+      }
+      mesh._voxelLightNodes = [];
+    }
+
+    const voxels = lightConfig && Array.isArray(lightConfig.voxels) ? lightConfig.voxels : [];
+    if (voxels.length === 0) {
+      for (const mesh of meshList) {
+        if (!mesh) continue;
+        mesh.emissive = [0, 0, 0];
+        mesh.emissiveIntensity = 0;
+        if (mesh.emissiveWeights) {
+          mesh.emissiveWeights.fill(0);
+          if (this.gl && mesh.emissiveBuffer) {
+            this.gl.bindBuffer(this.gl.ARRAY_BUFFER, mesh.emissiveBuffer);
+            this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, mesh.emissiveWeights);
+          }
+        }
+      }
+      return [];
+    }
+
+    const colorRGB = normalizeColorRGB(lightConfig.color ?? '#ff9d2e');
+    const intensity = Number(lightConfig.intensity ?? 2.5);
+    const distance = Number(lightConfig.distance ?? 24);
+    const decay = Number(lightConfig.decay ?? 1.8);
+    const emissiveBoost = Number(lightConfig.emissive ?? 1.25);
+
+    const bySprite = new Map();
+    for (const entry of voxels) {
+      let s = 0;
+      let l = 0;
+      let r = 0;
+      let c = 0;
+      if (Array.isArray(entry) && entry.length >= 4) {
+        s = Number(entry[0]) || 0;
+        l = Number(entry[1]) || 0;
+        r = Number(entry[2]) || 0;
+        c = Number(entry[3]) || 0;
+      } else if (entry && typeof entry === 'object') {
+        s = Number(entry.sprite) || 0;
+        l = Number(entry.layer) || 0;
+        r = Number(entry.row) || 0;
+        c = Number(entry.col) || 0;
+      } else {
+        continue;
+      }
+      let set = bySprite.get(s);
+      if (!set) {
+        set = new Set();
+        bySprite.set(s, set);
+      }
+      set.add(`${l},${r},${c}`);
+    }
+
+    const createdLights = [];
+
+    for (const mesh of meshList) {
+      if (!mesh) continue;
+      const spriteIdx = mesh.spriteIndex ?? 0;
+      const selectedKeys = bySprite.get(spriteIdx);
+
+      if (!selectedKeys || selectedKeys.size === 0) {
+        mesh.emissive = [0, 0, 0];
+        mesh.emissiveIntensity = 0;
+        if (mesh.emissiveWeights) {
+          mesh.emissiveWeights.fill(0);
+          if (this.gl && mesh.emissiveBuffer) {
+            this.gl.bindBuffer(this.gl.ARRAY_BUFFER, mesh.emissiveBuffer);
+            this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, mesh.emissiveWeights);
+          }
+        }
+        continue;
+      }
+
+      mesh.emissive = colorRGB;
+      mesh.emissiveIntensity = emissiveBoost;
+
+      if (mesh.emissiveWeights && mesh.voxelVertexMap) {
+        mesh.emissiveWeights.fill(0);
+        for (const key of selectedKeys) {
+          const vertIndices = mesh.voxelVertexMap.get(key);
+          if (!vertIndices) continue;
+          for (let k = 0; k < vertIndices.length; k++) {
+            mesh.emissiveWeights[vertIndices[k]] = 1.0;
+          }
+        }
+        if (this.gl && mesh.emissiveBuffer) {
+          this.gl.bindBuffer(this.gl.ARRAY_BUFFER, mesh.emissiveBuffer);
+          this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, mesh.emissiveWeights);
+        }
+      }
+
+      if (mesh.voxelCenters) {
+        const candidatePositions = [];
+        for (const key of selectedKeys) {
+          const pos = mesh.voxelCenters.get(key);
+          if (pos) candidatePositions.push(pos);
+        }
+
+        if (candidatePositions.length > 0) {
+          const sampled = this._sampleRepresentativeLightPositions(candidatePositions, MAX_POINT_LIGHTS);
+          const energyScale =
+            candidatePositions.length > sampled.length
+              ? Math.min(2.5, candidatePositions.length / sampled.length)
+              : 1.0;
+
+          for (let i = 0; i < sampled.length; i++) {
+            const p = sampled[i];
+            const light = new PointLight({
+              name: `${mesh.name}_voxelLight_${i}`,
+              color: colorRGB,
+              intensity: intensity * energyScale,
+              distance,
+              decay,
+            });
+            light.position = { x: p[0], y: p[1], z: p[2] };
+            if (typeof mesh.add === 'function') {
+              mesh.add(light);
+            }
+            mesh._voxelLightNodes.push(light);
+            createdLights.push(light);
+          }
+        }
+      }
+    }
+
+    return createdLights;
+  }
+
+  _sampleRepresentativeLightPositions(positions, maxCount) {
+    if (positions.length <= maxCount) return positions;
+
+    const chosen = [positions[0]];
+    const chosenIndices = new Set([0]);
+
+    while (chosen.length < maxCount) {
+      let bestIdx = -1;
+      let bestMinDistSq = -1;
+
+      for (let i = 0; i < positions.length; i++) {
+        if (chosenIndices.has(i)) continue;
+        const cand = positions[i];
+        let minDistSq = Infinity;
+        for (let j = 0; j < chosen.length; j++) {
+          const c = chosen[j];
+          const dx = cand[0] - c[0];
+          const dy = cand[1] - c[1];
+          const dz = cand[2] - c[2];
+          const dSq = dx * dx + dy * dy + dz * dz;
+          if (dSq < minDistSq) minDistSq = dSq;
+        }
+        if (minDistSq > bestMinDistSq) {
+          bestMinDistSq = minDistSq;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx === -1) break;
+      chosenIndices.add(bestIdx);
+      chosen.push(positions[bestIdx]);
+    }
+
+    return chosen;
   }
 
   /**

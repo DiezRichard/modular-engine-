@@ -143,6 +143,51 @@
       </section>
 
       <section class="inspector-section">
+        <div class="section-header">
+          <h2 class="section-title">Voxel Lights</h2>
+          <span id="selectedCubesBadge" class="mono-num">0 cubes</span>
+        </div>
+        <div class="segmented-row light-actions-row">
+          <button id="pickCubesBtn" type="button" class="seg-btn" aria-pressed="false">Pick Cubes</button>
+          <button id="clearLightsBtn" type="button" class="seg-btn" disabled>Clear</button>
+          <button id="copyLightsJsonBtn" type="button" class="seg-btn" disabled>Copy JSON</button>
+        </div>
+        <p id="lightPickHint" class="light-hint">Enable Pick Cubes and click cubes on the model to emit light.</p>
+
+        <div id="voxelLightModulator" class="custom-sliders">
+          <div class="color-picker-row">
+            <span class="slider-label">Light Color</span>
+            <div class="color-swatch-wrap">
+              <input id="lightColorInput" type="color" value="#ff9d2e" aria-label="Point light color" />
+              <span id="lightColorHex" class="mono-num">#FF9D2E</span>
+            </div>
+          </div>
+          <label class="slider-row">
+            <span class="slider-label">Intensity <span id="valLightIntensity" class="mono-num">2.5</span></span>
+            <input id="sliderLightIntensity" type="range" min="0" max="8" step="0.1" value="2.5" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Distance <span id="valLightDistance" class="mono-num">24</span></span>
+            <input id="sliderLightDistance" type="range" min="0" max="60" step="1" value="24" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Decay <span id="valLightDecay" class="mono-num">1.8</span></span>
+            <input id="sliderLightDecay" type="range" min="0.2" max="4" step="0.1" value="1.8" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Emissive <span id="valLightEmissive" class="mono-num">1.25</span></span>
+            <input id="sliderLightEmissive" type="range" min="0" max="3" step="0.05" value="1.25" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Scene Sun <span id="valSunIntensity" class="mono-num">1.00</span></span>
+            <input id="sliderSunIntensity" type="range" min="0" max="1.5" step="0.05" value="1.0" />
+          </label>
+        </div>
+
+        <textarea id="lightExportJson" class="light-json-box" readonly rows="4" hidden aria-label="Portable lightConfig JSON"></textarea>
+      </section>
+
+      <section class="inspector-section">
         <h2 class="section-title">Renderer</h2>
         <div class="control-row">
           <span class="control-label">Lighting</span>
