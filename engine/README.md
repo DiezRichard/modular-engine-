@@ -1,6 +1,8 @@
-# Voxel Engine — Guía de Uso y Referencia de API
+# Air Engine — Guía de Uso y Referencia de API
 
-Motor gráfico WebGL2 modular para modelos voxelizados con sombreado Blinn-Phong (por vértice o por píxel), shadow mapping PCF y cargador de modelos JSON con presets geométricos y de materiales intactos.
+**Autor:** Richard Diez
+
+Motor gráfico WebGL2 modular para modelos voxelizados con sombreado Blinn-Phong (por vértice o por píxel), shadow mapping PCF, editor 3D integrado, persistencia local en IndexedDB y cargador de modelos JSON con presets geométricos y de materiales intactos.
 
 ---
 
@@ -160,11 +162,28 @@ scene.add(crystalMesh);
 - **`setCustomGeometry({ subdivisions, roundingFactor, bulgeAmount, cellSpacingFactor })`**: Valores personalizados sin modificar los presets originales.
 - **`setRoundType(roundType)`**: `RoundType.Edges` (`'edges'`), `RoundType.Faces` (`'faces'`) o `RoundType.InvertedFaces` (`'invertedFaces'`).
 - **`getPresetSnapshot()`**: Devuelve los valores activos de subdivisión, redondeo, bulge y espaciado.
-- **`loadJsonToProgram(path, materialType, extras)`**: Descarga/parsea un JSON voxel, genera geometría, calcula normales, sube buffers a WebGL2 y aplica automáticamente `extras.lightConfig` o `json.lightConfig`.
+- **`loadJsonToProgram(path, materialType, extras)`**: Descarga/parsea un JSON voxel (clásico o unificado), genera geometría, calcula normales, sube buffers a WebGL2 y aplica automáticamente parámetros embebidos y overrides (`extras`).
+- **`loadJsonData(json, materialType, extras)`**: Carga directamente un objeto JSON en memoria con la misma precedencia de overrides (`extras` / `materialType` > JSON unificado > estado del loader).
 - **`applyLightConfig(meshes, lightConfig)`**: Marca emisivos únicamente los voxels seleccionados (`[sprite, layer, row, col]`) y adjunta hasta 8 `PointLight`s distribuidas por sprite.
+- **`VoxelProjectDB`**: Persistencia local del navegador (`IndexedDB`) con `.list()`, `.get(id)`, `.save(record)` y `.remove(id)`.
 - **`createCubeRing(numCubes, radius, scale, materialType)`**: Crea la malla procedural de anillo.
 - **`createTorusMesh(numSegments, numTubeSegments, majorRadius, minorRadius, scale, materialType)`**: Crea la malla procedural de toroide.
 - **`clearMeshes()`**: Elimina buffers GPU de las mallas cargadas.
+
+#### JSON unificado y overrides post-edición
+
+```js
+// Carga directa respetando geometry, material, transform, animationSpeed y lightConfig del JSON:
+const meshes = await loader.loadJsonToProgram('mi_proyecto.json');
+
+// O con overrides post-edición:
+const customMeshes = loader.loadJsonData(projectJson, MaterialType.Metal, {
+  scale: 2.5,
+  rotation: { x: 0, y: Math.PI * 0.25, z: 0 },
+  geometry: { subdivisions: 12 },
+  lightConfig: null, // desactiva la luz embebida si se desea
+});
+```
 
 #### `Raycaster` y formato portátil `lightConfig`
 
@@ -182,6 +201,11 @@ if (hits[0]?.voxelKey) {
     distance: 24,
     decay: 1.8,
     emissive: 1.25,
+    glow: {
+      enabled: true,
+      frequency: 1.2, // Hz
+      intensity: 1.0, // pulso y aura luminosa
+    },
     voxels: [[hits[0].mesh.spriteIndex, layer, row, col]],
   });
 }

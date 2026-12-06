@@ -36,6 +36,8 @@ export function createMeshData(triangles, name, globalScale = 1) {
     shininess: 1,
     emissive: [0.0, 0.0, 0.0],
     emissiveIntensity: 1.0,
+    baseEmissiveIntensity: 1.0,
+    glowConfig: null,
     normals: new Float32Array(0),
     vertices: new Float32Array(0),
     indices: new Float32Array(0),
@@ -655,9 +657,10 @@ export class VoxelModelLoader {
    * Convierte la estructura de capas y sprites de un JSON voxel en mallas triangulares.
    * @param {object} json Datos parseados del modelo.
    * @param {number} [scale=1] Escala por voxel.
+   * @param {object} [options] Opciones adicionales (`{ skipRayFilter }`).
    * @returns {Array}
    */
-  loadJsonMeshes(json, scale = 1) {
+  loadJsonMeshes(json, scale = 1, options = {}) {
     if (!json) return [];
 
     const gSize = json.gridSize;
@@ -817,7 +820,9 @@ export class VoxelModelLoader {
         }
       }
 
-      const filteredTris = this._filterExteriorTriangles(spriteTris, layersData, gSize, scale);
+      const filteredTris = options.skipRayFilter
+        ? spriteTris
+        : this._filterExteriorTriangles(spriteTris, layersData, gSize, scale);
       const spriteMesh = createMeshData(filteredTris, `${json.nameBase || 'sprite'}_${s}`, this.globalScale);
       spriteMesh.spriteIndex = s;
       spriteMesh.voxelCenters = rawVoxelCenters;
@@ -1106,27 +1111,173 @@ export class VoxelModelLoader {
     return kept;
   }
 
-  /**
-   * Carga un modelo `.json`, centra sobre el suelo, aplica material, calcula normales y sube a WebGL2.
-   * @param {string} path Ruta al archivo `.json`.
-   * @param {string} [materialType=MaterialType.Plastic] Clave en `MATERIAL_PRESETS`.
-   * @param {object} [extras={}] Propiedades extra (`scale`, `rotation`, `quality`, etc.).
-   * @returns {Promise<Array>} Lista de mallas (o frames animados).
-   */
-  async loadJsonToProgram(path, materialType = MaterialType.Plastic, extras = {}) {
-    const json = await this.parseJsonFile(path);
-    if (!json) {
-      console.error('Could not load or parse JSON:', path);
-      return [];
+  _restorePresetSnapshot(snapshot) {
+    if (!snapshot) return;
+    this.geometryIndex = snapshot.geometryIndex;
+    this.roundType = snapshot.roundType;
+    this.subdivisions = snapshot.subdivisions;
+    this.roundingFactor = snapshot.roundingFactor;
+    this.cellSpacingFactor = snapshot.cellSpacingFactor;
+    this.bulgeAmount = snapshot.bulgeAmount;
+    this.isInwardFaces = snapshot.isInwardFaces;
+  }
+
+  _applyGeometryOverrideBlock(block) {
+    if (!block || typeof block !== 'object') return;
+    if (block.rawPreset === true || block.preset === 'raw' || block.geometryIndex === 0 || block.preset === 0) {
+      this.setRawPreset();
+    } else if (block.preset !== undefined && block.preset !== 'custom') {
+      this.setGeometry(Number(block.preset));
+    } else if (block.geometryIndex !== undefined && block.geometryIndex !== 'custom') {
+      this.setGeometry(Number(block.geometryIndex));
     }
 
-    const fileName = path.split('/').pop() || 'sprite.json';
-    json.nameBase = fileName.split('.')[0];
+    const customOverrides = {};
+    if (block.subdivisions !== undefined) customOverrides.subdivisions = block.subdivisions;
+    if (block.roundingFactor !== undefined) customOverrides.roundingFactor = block.roundingFactor;
+    if (block.bulgeAmount !== undefined) customOverrides.bulgeAmount = block.bulgeAmount;
+    if (block.cellSpacingFactor !== undefined) customOverrides.cellSpacingFactor = block.cellSpacingFactor;
 
-    const meshList = this.loadJsonMeshes(json);
+    if (Object.keys(customOverrides).length > 0 && (block.preset === 'custom' || block.geometryIndex === 'custom' || (block.preset === undefined && block.geometryIndex === undefined && !block.rawPreset))) {
+      this.setCustomGeometry(customOverrides);
+    } else if (Object.keys(customOverrides).length > 0) {
+      this.setCustomGeometry({
+        subdivisions: customOverrides.subdivisions ?? this.subdivisions,
+        roundingFactor: customOverrides.roundingFactor ?? this.roundingFactor,
+        bulgeAmount: customOverrides.bulgeAmount ?? this.bulgeAmount,
+        cellSpacingFactor: customOverrides.cellSpacingFactor ?? this.cellSpacingFactor,
+      });
+    }
+
+    if (block.roundType) {
+      this.setRoundType(block.roundType);
+    }
+  }
+
+  /**
+   * Carga un objeto JSON voxel en memoria (unificado o clásico), aplicando sus parámetros embebidos
+   * y permitiendo sobrescribir cualquiera mediante `materialType` o `extras`.
+   * Precedencia: `extras` / `materialType` > propiedades unificadas en `json` > estado actual del loader.
+   * @param {object} json Objeto JSON del modelo (`{ id, gridSize, colorList, sprites, geometry?, material?, transform?, lightConfig?, animationSpeed? }`).
+   * @param {string|null} [materialType=null] Material override en `MATERIAL_PRESETS` (o `null` para respetar el JSON).
+   * @param {object} [extras={}] Overrides post-edición (`scale`, `rotation`, `position`, `geometry`, `material`, `lightConfig`, `fastBuild`, `quality`, etc.).
+   * @returns {Array} Lista de mallas generadas.
+   */
+  loadJsonData(json, materialType = null, extras = {}) {
+    if (!json) return [];
+
+    const workingJson = { ...json };
+    if (!workingJson.nameBase) {
+      workingJson.nameBase = workingJson.id || 'sprite';
+    }
+
+    const prevSnapshot = this.getPresetSnapshot();
+    let meshList = [];
+    let resolvedGeometry = null;
+
+    try {
+      if (workingJson.geometry) {
+        this._applyGeometryOverrideBlock(workingJson.geometry);
+      }
+      if (extras && extras.geometry) {
+        this._applyGeometryOverrideBlock(extras.geometry);
+      }
+      if (extras) {
+        this._applyGeometryOverrideBlock({
+          preset: extras.geometryIndex,
+          rawPreset: extras.rawPreset,
+          roundType: extras.roundType,
+          subdivisions: extras.subdivisions,
+          roundingFactor: extras.roundingFactor,
+          bulgeAmount: extras.bulgeAmount,
+          cellSpacingFactor: extras.cellSpacingFactor,
+        });
+      }
+
+      resolvedGeometry = this.getPresetSnapshot();
+      meshList = this.loadJsonMeshes(workingJson, 1, {
+        skipRayFilter: Boolean(extras && extras.fastBuild),
+      });
+    } finally {
+      this._restorePresetSnapshot(prevSnapshot);
+    }
+
+    const jsonMat = workingJson.material && typeof workingJson.material === 'object' ? workingJson.material : {};
+    const extraMat = extras && extras.material && typeof extras.material === 'object' ? extras.material : {};
+    const matPresetKey =
+      (extraMat.preset && MATERIAL_PRESETS[extraMat.preset] ? extraMat.preset : null) ||
+      (materialType && MATERIAL_PRESETS[materialType] ? materialType : null) ||
+      (jsonMat.preset && MATERIAL_PRESETS[jsonMat.preset] ? jsonMat.preset : MaterialType.Plastic);
+
+    const resolvedMaterial = {
+      ...MATERIAL_PRESETS[matPresetKey],
+    };
+
+    if (!materialType && jsonMat) {
+      if (jsonMat.ambientStrength !== undefined) resolvedMaterial.ambientStrength = Number(jsonMat.ambientStrength);
+      if (jsonMat.diffuseStrength !== undefined) resolvedMaterial.diffuseStrength = Number(jsonMat.diffuseStrength);
+      if (jsonMat.specularStrength !== undefined) resolvedMaterial.specularStrength = Number(jsonMat.specularStrength);
+      if (jsonMat.shininess !== undefined) resolvedMaterial.shininess = Number(jsonMat.shininess);
+    }
+
+    if (extraMat) {
+      if (extraMat.ambientStrength !== undefined) resolvedMaterial.ambientStrength = Number(extraMat.ambientStrength);
+      if (extraMat.diffuseStrength !== undefined) resolvedMaterial.diffuseStrength = Number(extraMat.diffuseStrength);
+      if (extraMat.specularStrength !== undefined) resolvedMaterial.specularStrength = Number(extraMat.specularStrength);
+      if (extraMat.shininess !== undefined) resolvedMaterial.shininess = Number(extraMat.shininess);
+    }
+
+    const jsonTransform = workingJson.transform && typeof workingJson.transform === 'object' ? workingJson.transform : {};
+    const resolvedScale =
+      extras && extras.scale !== undefined
+        ? Number(extras.scale)
+        : jsonTransform.scale !== undefined
+          ? Number(jsonTransform.scale)
+          : this.globalScale;
+
+    const baseRot = jsonTransform.rotation || { x: 0, y: 0, z: 0 };
+    const resolvedRotation = extras && extras.rotation
+      ? { x: Number(extras.rotation.x) || 0, y: Number(extras.rotation.y) || 0, z: Number(extras.rotation.z) || 0 }
+      : { x: Number(baseRot.x) || 0, y: Number(baseRot.y) || 0, z: Number(baseRot.z) || 0 };
+
+    const basePos = jsonTransform.position || { x: 0, y: 0, z: 0 };
+    const resolvedPosition = extras && extras.position
+      ? { x: Number(extras.position.x) || 0, y: Number(extras.position.y) || 0, z: Number(extras.position.z) || 0 }
+      : { x: Number(basePos.x) || 0, y: Number(basePos.y) || 0, z: Number(basePos.z) || 0 };
+
+    const resolvedAnimationSpeed =
+      extras && extras.animationSpeed !== undefined
+        ? Number(extras.animationSpeed)
+        : workingJson.animationSpeed !== undefined
+          ? Number(workingJson.animationSpeed)
+          : undefined;
+
+    const {
+      lightConfig: extrasLightConfig,
+      geometry: _g,
+      geometryIndex: _gi,
+      rawPreset: _rp,
+      roundType: _rt,
+      subdivisions: _sd,
+      roundingFactor: _rf,
+      bulgeAmount: _ba,
+      cellSpacingFactor: _cs,
+      material: _m,
+      fastBuild: _fb,
+      scale: _sc,
+      rotation: _rot,
+      position: _pos,
+      animationSpeed: _as,
+      ...meshExtras
+    } = extras || {};
+
+    const activeLightConfig =
+      extrasLightConfig !== undefined ? extrasLightConfig : workingJson.lightConfig || null;
 
     meshList.forEach((mesh) => {
       const { offsetX, minY, offsetZ } = centerMeshOnGround(mesh);
+      mesh.centeringOffset = { offsetX, minY, offsetZ };
+
       if (mesh.voxelCenters) {
         for (const [key, center] of mesh.voxelCenters.entries()) {
           mesh.voxelCenters.set(key, [
@@ -1137,22 +1288,33 @@ export class VoxelModelLoader {
         }
       }
 
-      mesh.position = { x: 0, y: 0, z: 0 };
-      mesh.rotation = { x: 0, y: 0, z: 0 };
-      mesh.scale = this.globalScale;
+      mesh.position = { ...resolvedPosition };
+      mesh.rotation = { ...resolvedRotation };
+      mesh.scale = resolvedScale;
       mesh.lightDir = [1.0, 1.0, 1.0];
       mesh.viewPos = [0.0, 0.0, 0.0];
       mesh.ambientColor = [0.9, 0.9, 0.9];
       mesh.lightColor = [1.0, 1.0, 0.95];
 
-      const { lightConfig: extrasLightConfig, ...meshExtras } = extras || {};
-      Object.assign(mesh, MATERIAL_PRESETS[materialType] || MATERIAL_PRESETS.plastic);
-      Object.assign(mesh, meshExtras);
+      Object.assign(mesh, resolvedMaterial, meshExtras);
 
       if (meshExtras.quality) {
         mesh.quality = meshExtras.quality;
         mesh.name = `${mesh.name}_${meshExtras.quality}`;
       }
+
+      mesh.appliedConfig = {
+        geometry: resolvedGeometry,
+        material: { preset: matPresetKey, ...resolvedMaterial },
+        transform: {
+          scale: resolvedScale,
+          rotation: { ...resolvedRotation },
+          position: { ...resolvedPosition },
+        },
+        animationSpeed: resolvedAnimationSpeed,
+        lightConfig: activeLightConfig ? structuredClone(activeLightConfig) : null,
+      };
+      mesh.appliedLightConfig = activeLightConfig ? structuredClone(activeLightConfig) : null;
 
       precalcularNormal(mesh);
       if (this.gl) {
@@ -1161,15 +1323,31 @@ export class VoxelModelLoader {
       this.meshes.push(mesh);
     });
 
-    const activeLightConfig = (extras && extras.lightConfig) || json.lightConfig || null;
     if (activeLightConfig) {
       this.applyLightConfig(meshList, activeLightConfig);
-      for (const mesh of meshList) {
-        mesh.appliedLightConfig = structuredClone(activeLightConfig);
-      }
     }
 
     return meshList;
+  }
+
+  /**
+   * Carga un modelo `.json`, centra sobre el suelo, aplica parámetros unificados + overrides, calcula normales y sube a WebGL2.
+   * @param {string} path Ruta al archivo `.json`.
+   * @param {string|null} [materialType=null] Clave override en `MATERIAL_PRESETS` (o `null` para usar el material del JSON).
+   * @param {object} [extras={}] Overrides extra (`scale`, `rotation`, `geometry`, `lightConfig`, `quality`, etc.).
+   * @returns {Promise<Array>} Lista de mallas (o frames animados).
+   */
+  async loadJsonToProgram(path, materialType = null, extras = {}) {
+    const json = await this.parseJsonFile(path);
+    if (!json) {
+      console.error('Could not load or parse JSON:', path);
+      return [];
+    }
+
+    const fileName = path.split('/').pop() || 'sprite.json';
+    json.nameBase = fileName.split('.')[0];
+
+    return this.loadJsonData(json, materialType, extras);
   }
 
   /**
@@ -1200,6 +1378,8 @@ export class VoxelModelLoader {
         if (!mesh) continue;
         mesh.emissive = [0, 0, 0];
         mesh.emissiveIntensity = 0;
+        mesh.baseEmissiveIntensity = 0;
+        mesh.glowConfig = null;
         if (mesh.emissiveWeights) {
           mesh.emissiveWeights.fill(0);
           if (this.gl && mesh.emissiveBuffer) {
@@ -1216,6 +1396,12 @@ export class VoxelModelLoader {
     const distance = Number(lightConfig.distance ?? 24);
     const decay = Number(lightConfig.decay ?? 1.8);
     const emissiveBoost = Number(lightConfig.emissive ?? 1.25);
+    const rawGlow = lightConfig.glow && typeof lightConfig.glow === 'object' ? lightConfig.glow : {};
+    const glowConfig = {
+      enabled: Boolean(rawGlow.enabled ?? lightConfig.glowEnabled ?? false),
+      frequency: Math.max(0.05, Number(rawGlow.frequency ?? lightConfig.glowFrequency ?? 1.2) || 1.2),
+      intensity: Math.max(0, Number(rawGlow.intensity ?? lightConfig.glowIntensity ?? 1.0) || 0),
+    };
 
     const bySprite = new Map();
     for (const entry of voxels) {
@@ -1254,6 +1440,8 @@ export class VoxelModelLoader {
       if (!selectedKeys || selectedKeys.size === 0) {
         mesh.emissive = [0, 0, 0];
         mesh.emissiveIntensity = 0;
+        mesh.baseEmissiveIntensity = 0;
+        mesh.glowConfig = null;
         if (mesh.emissiveWeights) {
           mesh.emissiveWeights.fill(0);
           if (this.gl && mesh.emissiveBuffer) {
@@ -1266,6 +1454,8 @@ export class VoxelModelLoader {
 
       mesh.emissive = colorRGB;
       mesh.emissiveIntensity = emissiveBoost;
+      mesh.baseEmissiveIntensity = emissiveBoost;
+      mesh.glowConfig = glowConfig.enabled ? { ...glowConfig } : null;
 
       if (mesh.emissiveWeights && mesh.voxelVertexMap) {
         mesh.emissiveWeights.fill(0);
@@ -1304,6 +1494,7 @@ export class VoxelModelLoader {
               intensity: intensity * energyScale,
               distance,
               decay,
+              glow: glowConfig.enabled ? { ...glowConfig } : null,
             });
             light.position = { x: p[0], y: p[1], z: p[2] };
             if (typeof mesh.add === 'function') {

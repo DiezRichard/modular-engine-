@@ -24,6 +24,23 @@ import {
   VERTEX_SHADER_LIGHT_SINGLE,
 } from './shaders.js';
 
+function computeGlowWave(glowConfig, timeSec) {
+  if (!glowConfig || !glowConfig.enabled) {
+    return { active: false, emissiveMul: 1.0, lightMul: 1.0, glowBoost: 0.0 };
+  }
+  const freq = Math.max(0.05, Number(glowConfig.frequency ?? 1.2) || 1.2);
+  const glowIntensity = Math.max(0, Number(glowConfig.intensity ?? 1.0) || 0);
+  const pulse = 0.5 - 0.5 * Math.cos(timeSec * freq * Math.PI * 2);
+  const easedPulse = Math.pow(pulse, 1.15);
+  const emissiveMul =
+    1.0 +
+    glowIntensity * (0.25 + 1.15 * easedPulse) -
+    (1.0 - easedPulse) * Math.min(0.6, glowIntensity * 0.35);
+  const lightMul = 0.7 + glowIntensity * (0.2 + 0.9 * easedPulse);
+  const glowBoost = glowIntensity * (0.35 + 1.15 * easedPulse);
+  return { active: true, emissiveMul, lightMul, glowBoost };
+}
+
 /**
  * Motor de renderizado WebGL2 con shadow mapping PCF e iluminación Blinn-Phong configurable.
  */
@@ -307,6 +324,7 @@ export class VoxelEngine {
     resources.uPointLightParamsLocation = gl.getUniformLocation(program, 'uPointLightParams[0]');
     resources.uEmissiveLocation = gl.getUniformLocation(program, 'uEmissive');
     resources.uEmissiveIntensityLocation = gl.getUniformLocation(program, 'uEmissiveIntensity');
+    resources.uGlowBoostLocation = gl.getUniformLocation(program, 'uGlowBoost');
 
     resources.camPosZLocation = gl.getUniformLocation(program, 'camPosZ');
     resources.tileScaleLocation = gl.getUniformLocation(program, 'tileScale');
@@ -329,6 +347,7 @@ export class VoxelEngine {
     gl.uniform1i(resources.uPointLightCountLocation, 0);
     gl.uniform3f(resources.uEmissiveLocation, 0.0, 0.0, 0.0);
     gl.uniform1f(resources.uEmissiveIntensityLocation, 1.0);
+    gl.uniform1f(resources.uGlowBoostLocation, 0.0);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, resources.shadowDepthTexture);
@@ -590,7 +609,7 @@ export class VoxelEngine {
     gl.drawElements(gl.TRIANGLES, mesh.vertexCount, mesh.indexType || gl.UNSIGNED_SHORT, 0);
   }
 
-  _drawMeshMain(mesh) {
+  _drawMeshMain(mesh, timeSec = 0) {
     const { gl, resources } = this;
     if (!mesh.vertexBuffer || !mesh.indexBuffer || mesh.vertexCount === 0) return;
 
@@ -641,8 +660,13 @@ export class VoxelEngine {
     gl.uniform1f(resources.shininessLocation, mesh.shininess);
 
     const emissive = Array.isArray(mesh.emissive) ? mesh.emissive : [0.0, 0.0, 0.0];
+    const glowState = computeGlowWave(mesh.glowConfig, timeSec);
+    const baseEmissiveIntensity = mesh.baseEmissiveIntensity ?? mesh.emissiveIntensity ?? 1.0;
     gl.uniform3f(resources.uEmissiveLocation, emissive[0] || 0, emissive[1] || 0, emissive[2] || 0);
-    gl.uniform1f(resources.uEmissiveIntensityLocation, mesh.emissiveIntensity ?? 1.0);
+    gl.uniform1f(resources.uEmissiveIntensityLocation, baseEmissiveIntensity * glowState.emissiveMul);
+    if (resources.uGlowBoostLocation) {
+      gl.uniform1f(resources.uGlowBoostLocation, glowState.glowBoost);
+    }
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
     gl.drawElements(gl.TRIANGLES, mesh.vertexCount, mesh.indexType || gl.UNSIGNED_SHORT, 0);
@@ -799,6 +823,11 @@ export class VoxelEngine {
     gl.uniformMatrix4fv(resources.viewMatrixUniformLocation, false, this._tempViewMatrix);
     gl.uniform3f(resources.lightDir1Location, this.light.dir[0], this.light.dir[1], this.light.dir[2]);
 
+    const timeSec =
+      typeof options.time === 'number'
+        ? options.time
+        : (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+
     const activePointLights = Math.min(MAX_POINT_LIGHTS, pointLights.length);
     gl.uniform1i(resources.uPointLightCountLocation, activePointLights);
     if (activePointLights > 0) {
@@ -825,7 +854,9 @@ export class VoxelEngine {
         this._pointLightColorBuf[base + 1] = col[1] ?? 1.0;
         this._pointLightColorBuf[base + 2] = col[2] ?? 1.0;
 
-        this._pointLightParamBuf[base] = lightObj.intensity ?? 1.0;
+        const baseLightIntensity = lightObj._baseIntensity ?? lightObj.intensity ?? 1.0;
+        const glowState = computeGlowWave(lightObj.glow, timeSec);
+        this._pointLightParamBuf[base] = baseLightIntensity * glowState.lightMul;
         this._pointLightParamBuf[base + 1] = lightObj.distance ?? 0.0;
         this._pointLightParamBuf[base + 2] = lightObj.decay ?? 2.0;
       }
@@ -850,7 +881,7 @@ export class VoxelEngine {
       }
       this._tempModelMatrix.set(transposeMatrix(mesh.modelMatrix));
       gl.uniformMatrix4fv(resources.modelMatrixUniformLocation, false, this._tempModelMatrix);
-      this._drawMeshMain(mesh);
+      this._drawMeshMain(mesh, timeSec);
     }
   }
 }

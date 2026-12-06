@@ -1,4 +1,6 @@
 import {
+  DRAFT_ID,
+  GEOMETRY_PRESETS,
   Group,
   LightingMode,
   MATERIAL_PRESETS,
@@ -6,10 +8,14 @@ import {
   MaterialType,
   OrbitControls,
   PerspectiveCamera,
+  RADIAN,
+  RAW_VOXEL_PRESET,
   Raycaster,
+  RoundType,
   Scene,
   ShadowResolution,
   VoxelModelLoader,
+  VoxelProjectDB,
   VoxelRenderer,
   createMeshData,
   disposeMesh,
@@ -17,18 +23,86 @@ import {
   precalcularNormal,
   uploadMeshToGPU,
 } from './engine/index.js';
+import {
+  EditorTool,
+  VoxelEditHistory,
+  buildEditorFloorGridMesh,
+  computeAdjacentCellFromHit,
+  createBlankLayer,
+  createEmptyProject,
+  getVoxelAt,
+  intersectRayWithFloorGrid,
+  normalizeUnifiedProject,
+  resizeProjectGrid,
+  setVoxelAt,
+} from './editor-tools.js';
 
 const canvas = document.getElementById('viewportCanvas');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const errorOverlay = document.getElementById('errorOverlay');
 const errorMessageEl = document.getElementById('errorMessage');
 
+const modeViewerBtn = document.getElementById('modeViewerBtn');
+const modeEditorBtn = document.getElementById('modeEditorBtn');
 const modelSelect = document.getElementById('modelSelect');
-const restorePresetBtn = document.getElementById('restorePresetBtn');
+const cloneToEditorBtn = document.getElementById('cloneToEditorBtn');
 const autoRotateBtn = document.getElementById('autoRotateBtn');
 const resetViewBtn = document.getElementById('resetViewBtn');
+const editorResetViewBtn = document.getElementById('editorResetViewBtn');
 const togglePanelBtn = document.getElementById('togglePanelBtn');
-const inspectorPanel = document.getElementById('inspectorPanel');
+const inspectorContainer = document.getElementById('inspectorContainer');
+const panelResizeHandle = document.getElementById('panelResizeHandle');
+
+const viewerModelSection = document.getElementById('viewerModelSection');
+const viewerCameraSection = document.getElementById('viewerCameraSection');
+const editorProjectSection = document.getElementById('editorProjectSection');
+const editorToolsSection = document.getElementById('editorToolsSection');
+const editorPaletteSection = document.getElementById('editorPaletteSection');
+const editorFramesSection = document.getElementById('editorFramesSection');
+const editorTransformSection = document.getElementById('editorTransformSection');
+const editorGeometrySection = document.getElementById('editorGeometrySection');
+const editorRoundSection = document.getElementById('editorRoundSection');
+const editorMaterialSection = document.getElementById('editorMaterialSection');
+const editorLightsSection = document.getElementById('editorLightsSection');
+
+const projectNameInput = document.getElementById('projectNameInput');
+const savedProjectsCount = document.getElementById('savedProjectsCount');
+const savedProjectsList = document.getElementById('savedProjectsList');
+const newProjectBtn = document.getElementById('newProjectBtn');
+const saveProjectBtn = document.getElementById('saveProjectBtn');
+const importJsonBtn = document.getElementById('importJsonBtn');
+const exportJsonBtn = document.getElementById('exportJsonBtn');
+const importJsonInput = document.getElementById('importJsonInput');
+
+const undoBtn = document.getElementById('undoBtn');
+const redoBtn = document.getElementById('redoBtn');
+const toolButtons = Array.from(document.querySelectorAll('[data-tool]'));
+const gridSizeButtons = Array.from(document.querySelectorAll('[data-grid]'));
+
+const editorColorInput = document.getElementById('editorColorInput');
+const editorColorHex = document.getElementById('editorColorHex');
+const paletteSwatches = document.getElementById('paletteSwatches');
+const addColorBtn = document.getElementById('addColorBtn');
+const updateColorBtn = document.getElementById('updateColorBtn');
+const removeColorBtn = document.getElementById('removeColorBtn');
+
+const editorFrameCountLabel = document.getElementById('editorFrameCountLabel');
+const frameChips = document.getElementById('frameChips');
+const addFrameBtn = document.getElementById('addFrameBtn');
+const dupFrameBtn = document.getElementById('dupFrameBtn');
+const delFrameBtn = document.getElementById('delFrameBtn');
+const editorAnimPlayBtn = document.getElementById('editorAnimPlayBtn');
+const sliderAnimSpeed = document.getElementById('sliderAnimSpeed');
+const valAnimSpeed = document.getElementById('valAnimSpeed');
+
+const sliderTransformScale = document.getElementById('sliderTransformScale');
+const sliderRotX = document.getElementById('sliderRotX');
+const sliderRotY = document.getElementById('sliderRotY');
+const sliderRotZ = document.getElementById('sliderRotZ');
+const valTransformScale = document.getElementById('valTransformScale');
+const valRotX = document.getElementById('valRotX');
+const valRotY = document.getElementById('valRotY');
+const valRotZ = document.getElementById('valRotZ');
 
 const animSection = document.getElementById('animSection');
 const animToggleBtn = document.getElementById('animToggleBtn');
@@ -70,7 +144,6 @@ const readoutScale = document.getElementById('readoutScale');
 const selectedCubesBadge = document.getElementById('selectedCubesBadge');
 const pickCubesBtn = document.getElementById('pickCubesBtn');
 const clearLightsBtn = document.getElementById('clearLightsBtn');
-const copyLightsJsonBtn = document.getElementById('copyLightsJsonBtn');
 const lightPickHint = document.getElementById('lightPickHint');
 const lightColorInput = document.getElementById('lightColorInput');
 const lightColorHex = document.getElementById('lightColorHex');
@@ -79,18 +152,24 @@ const sliderLightDistance = document.getElementById('sliderLightDistance');
 const sliderLightDecay = document.getElementById('sliderLightDecay');
 const sliderLightEmissive = document.getElementById('sliderLightEmissive');
 const sliderSunIntensity = document.getElementById('sliderSunIntensity');
+const glowButtons = Array.from(document.querySelectorAll('[data-glow]'));
+const glowControls = document.getElementById('glowControls');
+const sliderGlowFreq = document.getElementById('sliderGlowFreq');
+const sliderGlowIntensity = document.getElementById('sliderGlowIntensity');
 const valLightIntensity = document.getElementById('valLightIntensity');
 const valLightDistance = document.getElementById('valLightDistance');
 const valLightDecay = document.getElementById('valLightDecay');
 const valLightEmissive = document.getElementById('valLightEmissive');
 const valSunIntensity = document.getElementById('valSunIntensity');
-const lightExportJson = document.getElementById('lightExportJson');
+const valGlowFreq = document.getElementById('valGlowFreq');
+const valGlowIntensity = document.getElementById('valGlowIntensity');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const state = {
+  appMode: 'viewer', // 'viewer' | 'editor'
   presetId: MODEL_PRESETS[0].id,
-  geometryMode: MODEL_PRESETS[0].geometryIndex, // 1..5, 'raw', or 'custom'
+  geometryMode: MODEL_PRESETS[0].geometryIndex,
   customGeometry: {
     subdivisions: 9,
     roundingFactor: 0.25,
@@ -98,7 +177,7 @@ const state = {
     cellSpacingFactor: 0.6,
   },
   roundType: MODEL_PRESETS[0].roundType,
-  material: MODEL_PRESETS[0].material, // 'plastic', 'metal', 'matte', or 'custom'
+  material: MODEL_PRESETS[0].material,
   customMaterial: {
     ambientStrength: 0.5,
     diffuseStrength: 0.5,
@@ -118,11 +197,26 @@ const state = {
     distance: 24,
     decay: 1.8,
     emissive: 1.25,
+    glow: {
+      enabled: false,
+      frequency: 1.2,
+      intensity: 1.0,
+    },
     voxels: [],
   },
   animPlaying: true,
   animIndex: 0,
   lastAnimTick: performance.now(),
+
+  // Editor state
+  editorTool: EditorTool.Add,
+  activeColorIndex: 1,
+  showBuildGrid: true,
+  editorAnimPlaying: false,
+  editorDirty: false,
+  activeDbRecord: null,
+  editorProject: createEmptyProject(),
+  savedProjects: [],
 };
 
 let renderer = null;
@@ -132,12 +226,18 @@ let controls = null;
 let modelGroup = null;
 let loader = null;
 let raycaster = null;
+let projectDB = null;
+const editHistory = new VoxelEditHistory(50);
+
 let modelMeshes = [];
 let groundMesh = null;
+let editorGridMesh = null;
 let loadGeneration = 0;
 let customRebuildTimer = null;
+let refineCullingTimer = null;
+let autosaveTimer = null;
 let pickPointerStart = null;
-let copyFeedbackTimer = null;
+let saveFeedbackTimer = null;
 
 function createStudioGroundPlane(gl, size = 60) {
   const half = size / 2;
@@ -172,6 +272,18 @@ function getPresetById(id) {
   return MODEL_PRESETS.find((p) => p.id === id) || MODEL_PRESETS[0];
 }
 
+function isDbPresetId(id) {
+  return typeof id === 'string' && id.startsWith('db:');
+}
+
+function getDbIdFromPresetId(id) {
+  return isDbPresetId(id) ? id.slice(3) : null;
+}
+
+function findSavedProjectRecord(dbId) {
+  return state.savedProjects.find((p) => p.id === dbId) || null;
+}
+
 function populateModelSelector() {
   const groups = new Map();
   for (const preset of MODEL_PRESETS) {
@@ -182,6 +294,21 @@ function populateModelSelector() {
   }
 
   modelSelect.innerHTML = '';
+
+  if (state.savedProjects.length > 0) {
+    const dbGroup = document.createElement('optgroup');
+    dbGroup.label = 'Saved Projects (IndexedDB)';
+    for (const rec of state.savedProjects) {
+      const opt = document.createElement('option');
+      opt.value = `db:${rec.id}`;
+      opt.textContent = rec.isDraft
+        ? `${rec.name} (Autosave)`
+        : `${rec.name} (${rec.gridSize}×${rec.gridSize})`;
+      dbGroup.appendChild(opt);
+    }
+    modelSelect.appendChild(dbGroup);
+  }
+
   for (const [category, items] of groups.entries()) {
     const optgroup = document.createElement('optgroup');
     optgroup.label = category;
@@ -192,6 +319,11 @@ function populateModelSelector() {
       optgroup.appendChild(opt);
     }
     modelSelect.appendChild(optgroup);
+  }
+
+  const hasCurrent = Array.from(modelSelect.options).some((o) => o.value === state.presetId);
+  if (!hasCurrent) {
+    state.presetId = MODEL_PRESETS[0].id;
   }
   modelSelect.value = state.presetId;
 }
@@ -215,6 +347,7 @@ function syncCustomMaterialSliders() {
 }
 
 function applyPresetSettingsToState(preset) {
+  state.activeDbRecord = null;
   state.geometryMode = preset.rawPreset ? 'raw' : preset.geometryIndex;
   state.roundType = preset.roundType;
   state.material = preset.material;
@@ -222,6 +355,65 @@ function applyPresetSettingsToState(preset) {
   if (renderer) {
     renderer.setLightingMode(state.lightingMode);
   }
+}
+
+function applyDbProjectSettingsToState(rec) {
+  state.activeDbRecord = rec || null;
+  if (!rec || !rec.json) return;
+
+  const proj = normalizeUnifiedProject(rec.json);
+  const g = proj.geometry;
+  state.geometryMode = g.preset === 'raw' || g.preset === 0 ? 'raw' : g.preset;
+  state.customGeometry = {
+    subdivisions: g.subdivisions,
+    roundingFactor: g.roundingFactor,
+    bulgeAmount: g.bulgeAmount,
+    cellSpacingFactor: g.cellSpacingFactor,
+  };
+  state.roundType = g.roundType || RoundType.Edges;
+
+  const m = proj.material;
+  state.material = MATERIAL_PRESETS[m.preset] ? m.preset : 'custom';
+  state.customMaterial = {
+    ambientStrength: m.ambientStrength,
+    diffuseStrength: m.diffuseStrength,
+    specularStrength: m.specularStrength,
+    shininess: m.shininess,
+  };
+
+  state.lightingMode = state.geometryMode === 'raw' ? LightingMode.Pixel : LightingMode.Vertex;
+  if (renderer) {
+    renderer.setLightingMode(state.lightingMode);
+  }
+
+  state.lightConfig = structuredClone(proj.lightConfig);
+  syncCustomGeometrySliders();
+  syncCustomMaterialSliders();
+}
+
+function syncInspectorFromUnifiedProject(project) {
+  const g = project.geometry;
+  state.geometryMode = g.preset === 'raw' || g.preset === 0 ? 'raw' : g.preset;
+  state.customGeometry = {
+    subdivisions: g.subdivisions,
+    roundingFactor: g.roundingFactor,
+    bulgeAmount: g.bulgeAmount,
+    cellSpacingFactor: g.cellSpacingFactor,
+  };
+  state.roundType = g.roundType || RoundType.Edges;
+
+  const m = project.material;
+  state.material = MATERIAL_PRESETS[m.preset] ? m.preset : 'custom';
+  state.customMaterial = {
+    ambientStrength: m.ambientStrength,
+    diffuseStrength: m.diffuseStrength,
+    specularStrength: m.specularStrength,
+    shininess: m.shininess,
+  };
+
+  state.lightConfig = structuredClone(project.lightConfig);
+  syncCustomGeometrySliders();
+  syncCustomMaterialSliders();
 }
 
 function syncLoaderWithState() {
@@ -246,10 +438,271 @@ function getEffectiveMaterialProps() {
   return MATERIAL_PRESETS[state.material] || MATERIAL_PRESETS.plastic;
 }
 
+function getActiveLightConfig() {
+  return state.appMode === 'editor' ? state.editorProject.lightConfig : state.lightConfig;
+}
+
 function syncActiveAnimationFrameVisibility() {
   modelMeshes.forEach((mesh, idx) => {
     mesh.visible = idx === state.animIndex;
   });
+}
+
+function modelSupportsVoxelPicking() {
+  return modelMeshes.some((m) => m && m.voxelCenters instanceof Map && m.voxelCenters.size > 0);
+}
+
+function applyCurrentLightConfig() {
+  if (!loader || modelMeshes.length === 0) return;
+  loader.applyLightConfig(modelMeshes, getActiveLightConfig());
+}
+
+function toggleSelectedVoxel(spriteIndex, layer, row, col) {
+  const cfg = getActiveLightConfig();
+  const list = cfg.voxels;
+  const idx = list.findIndex(
+    (v) => v[0] === spriteIndex && v[1] === layer && v[2] === row && v[3] === col
+  );
+  if (idx !== -1) {
+    list.splice(idx, 1);
+  } else {
+    list.push([spriteIndex, layer, row, col]);
+  }
+  if (state.appMode === 'editor') {
+    state.lightConfig = structuredClone(cfg);
+    markEditorDirty();
+  }
+  applyCurrentLightConfig();
+  updateLightUI();
+}
+
+function updateLightUI() {
+  const isEditor = state.appMode === 'editor';
+  const supportsPicking = isEditor || modelSupportsVoxelPicking();
+  const cfg = getActiveLightConfig();
+  const count = cfg.voxels.length;
+
+  selectedCubesBadge.textContent = `${count} ${count === 1 ? 'cube' : 'cubes'}`;
+  pickCubesBtn.disabled = !supportsPicking;
+
+  const isLightPicking = isEditor
+    ? state.editorTool === EditorTool.Light
+    : state.pickMode && supportsPicking;
+
+  if (!supportsPicking && state.pickMode) {
+    state.pickMode = false;
+  }
+
+  pickCubesBtn.classList.toggle('is-active', isLightPicking);
+  pickCubesBtn.setAttribute('aria-pressed', String(isLightPicking));
+  canvas.classList.toggle('is-picking', isEditor || isLightPicking);
+
+  clearLightsBtn.disabled = count === 0;
+
+  if (!supportsPicking) {
+    lightPickHint.textContent = 'Procedural meshes do not expose a voxel grid for cube picking.';
+  } else if (isLightPicking) {
+    lightPickHint.textContent =
+      count > 8
+        ? `${count} cubes glowing (8 distributed PointLights active). Click cubes to toggle.`
+        : 'Click cubes on the 3D model to toggle light (drag still orbits).';
+  } else {
+    lightPickHint.textContent = isEditor
+      ? 'Select Light tool or click Pick Cubes to mark glowing voxels.'
+      : 'Enable Pick Cubes and click cubes on the model to emit light.';
+  }
+
+  const glowCfg = cfg.glow && typeof cfg.glow === 'object'
+    ? cfg.glow
+    : (cfg.glow = { enabled: false, frequency: 1.2, intensity: 1.0 });
+
+  lightColorInput.value = cfg.color;
+  lightColorHex.textContent = cfg.color.toUpperCase();
+  sliderLightIntensity.value = String(cfg.intensity);
+  sliderLightDistance.value = String(cfg.distance);
+  sliderLightDecay.value = String(cfg.decay);
+  sliderLightEmissive.value = String(cfg.emissive);
+  sliderSunIntensity.value = String(state.sunIntensity);
+
+  const glowOn = Boolean(glowCfg.enabled);
+  const glowFreq = Number(glowCfg.frequency ?? 1.2);
+  const glowInt = Number(glowCfg.intensity ?? 1.0);
+  glowButtons.forEach((btn) => {
+    const active = (btn.dataset.glow === 'on') === glowOn;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  glowControls.hidden = !glowOn;
+  sliderGlowFreq.value = String(glowFreq);
+  sliderGlowIntensity.value = String(glowInt);
+
+  valLightIntensity.textContent = cfg.intensity.toFixed(1);
+  valLightDistance.textContent = String(Math.round(cfg.distance));
+  valLightDecay.textContent = cfg.decay.toFixed(1);
+  valLightEmissive.textContent = cfg.emissive.toFixed(2);
+  valSunIntensity.textContent = state.sunIntensity.toFixed(2);
+  valGlowFreq.textContent = `${glowFreq.toFixed(1)} Hz`;
+  valGlowIntensity.textContent = glowInt.toFixed(2);
+}
+
+function updateSavedProjectsUI() {
+  const savedCount = state.savedProjects.filter((p) => !p.isDraft).length;
+  const hasDraft = state.savedProjects.some((p) => p.isDraft);
+  savedProjectsCount.textContent = hasDraft ? `${savedCount} saved · 1 draft` : `${savedCount} saved`;
+  savedProjectsList.innerHTML = '';
+
+  for (const rec of state.savedProjects) {
+    const row = document.createElement('div');
+    row.className = 'saved-project-item';
+    if ((rec.isDraft && state.editorDirty) || (!rec.isDraft && rec.id === state.editorProject.id)) {
+      row.classList.add('is-current');
+    }
+
+    const info = document.createElement('div');
+    info.className = 'saved-project-info';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'saved-project-name';
+    nameEl.textContent = rec.isDraft ? `${rec.name} (Autosave)` : rec.name;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'saved-project-meta mono-num';
+    metaEl.textContent = `${rec.gridSize}×${rec.gridSize} · ${rec.frameCount}f · ${rec.voxelCount} cubes`;
+
+    info.appendChild(nameEl);
+    info.appendChild(metaEl);
+
+    const btns = document.createElement('div');
+    btns.className = 'saved-project-btns';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'mini-btn';
+    openBtn.textContent = 'Open';
+    openBtn.addEventListener('click', () => openSavedProject(rec.id));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'mini-btn mini-btn-danger';
+    delBtn.textContent = 'Del';
+    delBtn.addEventListener('click', () => deleteSavedProject(rec.id));
+
+    btns.appendChild(openBtn);
+    btns.appendChild(delBtn);
+    row.appendChild(info);
+    row.appendChild(btns);
+    savedProjectsList.appendChild(row);
+  }
+}
+
+function updateEditorUI() {
+  const proj = state.editorProject;
+  const isEditor = state.appMode === 'editor';
+
+  modeViewerBtn.classList.toggle('is-active', !isEditor);
+  modeViewerBtn.setAttribute('aria-pressed', String(!isEditor));
+  modeEditorBtn.classList.toggle('is-active', isEditor);
+  modeEditorBtn.setAttribute('aria-pressed', String(isEditor));
+
+  viewerModelSection.hidden = isEditor;
+  viewerCameraSection.hidden = isEditor;
+  editorProjectSection.hidden = !isEditor;
+  editorToolsSection.hidden = !isEditor;
+  editorPaletteSection.hidden = !isEditor;
+  editorFramesSection.hidden = !isEditor;
+  editorTransformSection.hidden = !isEditor;
+  editorGeometrySection.hidden = !isEditor;
+  editorRoundSection.hidden = !isEditor;
+  editorMaterialSection.hidden = !isEditor;
+  editorLightsSection.hidden = !isEditor;
+
+  if (!isEditor) return;
+
+  projectNameInput.value = proj.name || proj.id;
+  undoBtn.disabled = !editHistory.canUndo();
+  redoBtn.disabled = !editHistory.canRedo();
+
+  toolButtons.forEach((btn) => {
+    const active = btn.dataset.tool === state.editorTool;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  gridSizeButtons.forEach((btn) => {
+    const active = Number(btn.dataset.grid) === proj.gridSize;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // Palette swatches
+  if (state.activeColorIndex > proj.colorList.length) {
+    state.activeColorIndex = proj.colorList.length;
+  }
+  if (state.activeColorIndex < 1) {
+    state.activeColorIndex = 1;
+  }
+
+  paletteSwatches.innerHTML = '';
+  proj.colorList.forEach((hex, idx) => {
+    const cIndex = idx + 1;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'swatch-btn';
+    if (cIndex === state.activeColorIndex) btn.classList.add('is-active');
+    btn.style.backgroundColor = hex;
+    btn.title = `Color ${cIndex}: ${hex}`;
+    btn.addEventListener('click', () => {
+      state.activeColorIndex = cIndex;
+      updateEditorUI();
+    });
+    paletteSwatches.appendChild(btn);
+  });
+
+  const activeHex = proj.colorList[state.activeColorIndex - 1] || '#38bdf8';
+  editorColorInput.value = activeHex;
+  editorColorHex.textContent = activeHex.toUpperCase();
+  removeColorBtn.disabled = proj.colorList.length <= 1;
+
+  // Frames
+  editorFrameCountLabel.textContent = `${state.animIndex + 1} / ${proj.sprites.length}`;
+  frameChips.innerHTML = '';
+  proj.sprites.forEach((_, idx) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'frame-chip';
+    if (idx === state.animIndex) chip.classList.add('is-active');
+    chip.textContent = String(idx + 1);
+    chip.addEventListener('click', () => {
+      state.editorAnimPlaying = false;
+      state.animIndex = idx;
+      syncActiveAnimationFrameVisibility();
+      rebuildEditorFloorGrid();
+      updateEditorUI();
+      updateReadouts();
+    });
+    frameChips.appendChild(chip);
+  });
+  delFrameBtn.disabled = proj.sprites.length <= 1;
+  editorAnimPlayBtn.textContent = state.editorAnimPlaying ? 'Pause' : 'Play';
+  editorAnimPlayBtn.classList.toggle('is-active', state.editorAnimPlaying);
+  sliderAnimSpeed.value = String(proj.animationSpeed || 120);
+  valAnimSpeed.textContent = String(Math.round(proj.animationSpeed || 120));
+
+  // Transform
+  const scale = proj.transform.scale ?? 1;
+  const rxDeg = Math.round((proj.transform.rotation.x || 0) / RADIAN);
+  const ryDeg = Math.round((proj.transform.rotation.y || 0) / RADIAN);
+  const rzDeg = Math.round((proj.transform.rotation.z || 0) / RADIAN);
+  sliderTransformScale.value = String(scale);
+  sliderRotX.value = String(rxDeg);
+  sliderRotY.value = String(ryDeg);
+  sliderRotZ.value = String(rzDeg);
+  valTransformScale.textContent = scale.toFixed(2);
+  valRotX.textContent = `${rxDeg}°`;
+  valRotY.textContent = `${ryDeg}°`;
+  valRotZ.textContent = `${rzDeg}°`;
+
+  updateSavedProjectsUI();
 }
 
 function updateActiveButtons() {
@@ -304,92 +757,35 @@ function updateActiveButtons() {
   autoRotateBtn.classList.toggle('is-active', state.autoRotate);
   autoRotateBtn.setAttribute('aria-pressed', String(state.autoRotate));
 
+  updateEditorUI();
   updateLightUI();
-}
-
-function modelSupportsVoxelPicking() {
-  return modelMeshes.some((m) => m && m.voxelCenters instanceof Map && m.voxelCenters.size > 0);
-}
-
-function applyCurrentLightConfig() {
-  if (!loader || modelMeshes.length === 0) return;
-  loader.applyLightConfig(modelMeshes, state.lightConfig);
-}
-
-function toggleSelectedVoxel(spriteIndex, layer, row, col) {
-  const list = state.lightConfig.voxels;
-  const idx = list.findIndex(
-    (v) => v[0] === spriteIndex && v[1] === layer && v[2] === row && v[3] === col
-  );
-  if (idx !== -1) {
-    list.splice(idx, 1);
-  } else {
-    list.push([spriteIndex, layer, row, col]);
-  }
-  applyCurrentLightConfig();
-  updateLightUI();
-}
-
-function updateLightUI() {
-  const supportsPicking = modelSupportsVoxelPicking();
-  const count = state.lightConfig.voxels.length;
-
-  selectedCubesBadge.textContent = `${count} ${count === 1 ? 'cube' : 'cubes'}`;
-  pickCubesBtn.disabled = !supportsPicking;
-  if (!supportsPicking && state.pickMode) {
-    state.pickMode = false;
-  }
-
-  pickCubesBtn.classList.toggle('is-active', state.pickMode);
-  pickCubesBtn.setAttribute('aria-pressed', String(state.pickMode));
-  canvas.classList.toggle('is-picking', state.pickMode && supportsPicking);
-
-  clearLightsBtn.disabled = count === 0;
-  copyLightsJsonBtn.disabled = count === 0;
-
-  if (!supportsPicking) {
-    lightPickHint.textContent = 'Procedural meshes do not expose a voxel grid for cube picking.';
-  } else if (state.pickMode) {
-    lightPickHint.textContent =
-      count > 8
-        ? `${count} cubes glowing (8 distributed PointLights active). Click cubes to toggle.`
-        : 'Click cubes on the 3D model to toggle light (drag still orbits).';
-  } else {
-    lightPickHint.textContent = 'Enable Pick Cubes and click cubes on the model to emit light.';
-  }
-
-  lightColorInput.value = state.lightConfig.color;
-  lightColorHex.textContent = state.lightConfig.color.toUpperCase();
-  sliderLightIntensity.value = String(state.lightConfig.intensity);
-  sliderLightDistance.value = String(state.lightConfig.distance);
-  sliderLightDecay.value = String(state.lightConfig.decay);
-  sliderLightEmissive.value = String(state.lightConfig.emissive);
-  sliderSunIntensity.value = String(state.sunIntensity);
-
-  valLightIntensity.textContent = state.lightConfig.intensity.toFixed(1);
-  valLightDistance.textContent = String(Math.round(state.lightConfig.distance));
-  valLightDecay.textContent = state.lightConfig.decay.toFixed(1);
-  valLightEmissive.textContent = state.lightConfig.emissive.toFixed(2);
-  valSunIntensity.textContent = state.sunIntensity.toFixed(2);
-
-  if (count > 0) {
-    lightExportJson.hidden = false;
-    lightExportJson.value = JSON.stringify({ lightConfig: state.lightConfig }, null, 2);
-  } else {
-    lightExportJson.hidden = true;
-    lightExportJson.value = '';
-  }
 }
 
 function updateReadouts() {
-  const snap = loader.getPresetSnapshot();
+  const snap =
+    state.appMode === 'editor'
+      ? {
+          subdivisions: state.editorProject.geometry.subdivisions,
+          roundingFactor: state.editorProject.geometry.roundingFactor,
+          bulgeAmount: state.editorProject.geometry.bulgeAmount,
+          cellSpacingFactor: state.editorProject.geometry.cellSpacingFactor,
+        }
+      : loader.getPresetSnapshot();
+
   readoutSubdiv.textContent = String(snap.subdivisions);
   readoutRound.textContent = snap.roundingFactor.toFixed(2);
   readoutBulge.textContent = snap.bulgeAmount.toFixed(2);
   readoutSpacing.textContent = snap.cellSpacingFactor.toFixed(2);
 
-  const preset = getPresetById(state.presetId);
-  readoutScale.textContent = `${preset.scale.toFixed(2)}×`;
+  if (isDbPresetId(state.presetId)) {
+    const scale = state.activeDbRecord?.json?.transform?.scale ?? 1;
+    readoutScale.textContent = `${Number(scale).toFixed(2)}×`;
+    cloneToEditorBtn.textContent = 'Edit Project';
+  } else {
+    const preset = getPresetById(state.presetId);
+    readoutScale.textContent = `${preset.scale.toFixed(2)}×`;
+    cloneToEditorBtn.textContent = 'Edit Copy';
+  }
 
   const activeMesh = modelMeshes[state.animIndex] || modelMeshes[0];
   if (activeMesh) {
@@ -400,7 +796,7 @@ function updateReadouts() {
     readoutTris.textContent = '0';
   }
 
-  if (modelMeshes.length > 1) {
+  if (state.appMode === 'viewer' && modelMeshes.length > 1) {
     animSection.hidden = false;
     animFrameLabel.textContent = `${state.animIndex + 1} / ${modelMeshes.length}`;
     animToggleBtn.textContent = state.animPlaying ? 'Pause' : 'Play';
@@ -409,8 +805,118 @@ function updateReadouts() {
   }
 }
 
+function rebuildEditorFloorGrid() {
+  if (editorGridMesh) {
+    scene.remove(editorGridMesh);
+    disposeMesh(editorGridMesh, renderer.gl);
+    editorGridMesh = null;
+  }
+
+  if (state.appMode !== 'editor' || !state.showBuildGrid) {
+    return;
+  }
+
+  const activeMesh = modelMeshes[state.animIndex] || modelMeshes[0] || null;
+  editorGridMesh = buildEditorFloorGridMesh(renderer.gl, state.editorProject, activeMesh);
+  scene.add(editorGridMesh);
+}
+
+function rebuildEditorModel({ frameCamera = false, fastBuild = false } = {}) {
+  if (!renderer || !loader) return;
+
+  if (refineCullingTimer) {
+    window.clearTimeout(refineCullingTimer);
+    refineCullingTimer = null;
+  }
+
+  modelGroup.clear();
+  loader.clearMeshes();
+
+  const proj = state.editorProject;
+  const loaded = loader.loadJsonData(proj, null, { fastBuild });
+  modelMeshes = loaded;
+
+  if (state.animIndex >= modelMeshes.length) {
+    state.animIndex = Math.max(0, modelMeshes.length - 1);
+  }
+
+  const hasVertices = modelMeshes.some((m) => m && m.vertexCount > 0);
+  if (hasVertices) {
+    const refMesh = modelMeshes.find((m) => m.vertexCount > 0) || modelMeshes[0];
+    const initialBounds = getMeshesBounds([refMesh]);
+    const liftY = -initialBounds.min.y;
+    for (const mesh of modelMeshes) {
+      mesh.position.y += liftY;
+      modelGroup.add(mesh);
+    }
+    syncActiveAnimationFrameVisibility();
+
+    const bounds = getMeshesBounds(modelMeshes);
+    if (groundMesh) {
+      scene.remove(groundMesh);
+      disposeMesh(groundMesh, renderer.gl);
+    }
+    groundMesh = createStudioGroundPlane(renderer.gl, Math.max(40, bounds.radius * 4.5));
+    scene.add(groundMesh);
+    renderer.setShadowBounds(bounds.center, bounds.radius);
+
+    if (frameCamera) {
+      controls.frameBounds(bounds);
+    }
+  } else {
+    for (const mesh of modelMeshes) {
+      modelGroup.add(mesh);
+    }
+    syncActiveAnimationFrameVisibility();
+    const gSize = proj.gridSize;
+    const sp = proj.geometry.cellSpacingFactor;
+    const approxRadius = Math.max(4, gSize * sp * (proj.transform.scale || 1) * 0.65);
+    if (groundMesh) {
+      scene.remove(groundMesh);
+      disposeMesh(groundMesh, renderer.gl);
+    }
+    groundMesh = createStudioGroundPlane(renderer.gl, Math.max(40, approxRadius * 4.5));
+    scene.add(groundMesh);
+    const emptyBounds = { center: { x: 0, y: 1, z: 0 }, radius: approxRadius };
+    renderer.setShadowBounds(emptyBounds.center, emptyBounds.radius);
+    if (frameCamera) {
+      controls.frameBounds(emptyBounds);
+    }
+  }
+
+  rebuildEditorFloorGrid();
+  updateActiveButtons();
+  updateReadouts();
+
+  if (fastBuild) {
+    refineCullingTimer = window.setTimeout(() => {
+      refineCullingTimer = null;
+      if (state.appMode === 'editor') {
+        rebuildEditorModel({ frameCamera: false, fastBuild: false });
+      }
+    }, 260);
+  }
+}
+
 async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) {
+  if (state.appMode === 'editor') {
+    rebuildEditorModel({ frameCamera, fastBuild: false });
+    return;
+  }
+
   const token = ++loadGeneration;
+  const isDb = isDbPresetId(state.presetId);
+  const dbId = isDb ? getDbIdFromPresetId(state.presetId) : null;
+  let dbRec = isDb ? findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null) : null;
+
+  if (isDb && (!dbRec || !dbRec.json)) {
+    state.presetId = MODEL_PRESETS[0].id;
+    state.activeDbRecord = null;
+    applyPresetSettingsToState(getPresetById(state.presetId));
+    populateModelSelector();
+    dbRec = null;
+  }
+
   const preset = getPresetById(state.presetId);
   if (showSpinner) loadingOverlay.hidden = false;
 
@@ -419,19 +925,46 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
     modelGroup.clear();
     loader.clearMeshes();
 
+    if (editorGridMesh) {
+      scene.remove(editorGridMesh);
+      disposeMesh(editorGridMesh, renderer.gl);
+      editorGridMesh = null;
+    }
+
     const matKey = getEffectiveMaterialKey();
     let loaded = [];
-    if (preset.procedural === 'cubeRing') {
+
+    if (dbRec && dbRec.json) {
+      state.activeDbRecord = dbRec;
+      const viewerGeomOverride =
+        state.geometryMode === 'raw'
+          ? { preset: 'raw', rawPreset: true, roundType: state.roundType }
+          : state.geometryMode === 'custom'
+            ? { preset: 'custom', roundType: state.roundType, ...state.customGeometry }
+            : { preset: Number(state.geometryMode), roundType: state.roundType };
+
+      const extras = {
+        geometry: viewerGeomOverride,
+        lightConfig: structuredClone(state.lightConfig),
+      };
+      if (state.material === 'custom') {
+        extras.material = { preset: 'custom', ...state.customMaterial };
+      }
+      loaded = loader.loadJsonData(dbRec.json, matKey, extras);
+    } else if (preset.procedural === 'cubeRing') {
+      state.activeDbRecord = null;
       const ring = loader.createCubeRing(20, 4, 1, matKey);
       ring.scale = preset.scale;
       ring.rotation = { ...preset.rotation };
       loaded = [ring];
     } else if (preset.procedural === 'torus') {
+      state.activeDbRecord = null;
       const torus = loader.createTorusMesh(18, 18, 5, 0.5, 1, matKey);
       torus.scale = preset.scale;
       torus.rotation = { ...preset.rotation };
       loaded = [torus];
     } else {
+      state.activeDbRecord = null;
       const extras = {
         scale: preset.scale,
         rotation: { ...preset.rotation },
@@ -456,8 +989,10 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
       state.animIndex = 0;
     }
 
-    if (modelMeshes.length > 0) {
-      const initialBounds = getMeshesBounds([modelMeshes[0]]);
+    const hasVertices = modelMeshes.some((m) => m && m.vertexCount > 0);
+    if (hasVertices) {
+      const refMesh = modelMeshes.find((m) => m.vertexCount > 0) || modelMeshes[0];
+      const initialBounds = getMeshesBounds([refMesh]);
       const liftY = -initialBounds.min.y;
       for (const mesh of modelMeshes) {
         mesh.position.y += liftY;
@@ -482,17 +1017,52 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
 
       if (state.lightConfig.voxels.length > 0) {
         loader.applyLightConfig(modelMeshes, state.lightConfig);
-      } else if (modelMeshes[0]?.appliedLightConfig) {
+      } else if (!dbRec && modelMeshes[0]?.appliedLightConfig) {
         const baked = modelMeshes[0].appliedLightConfig;
+        const bakedGlow = baked.glow && typeof baked.glow === 'object' ? baked.glow : {};
         state.lightConfig = {
           color: typeof baked.color === 'string' ? baked.color : '#ff9d2e',
           intensity: Number(baked.intensity ?? 2.5),
           distance: Number(baked.distance ?? 24),
           decay: Number(baked.decay ?? 1.8),
           emissive: Number(baked.emissive ?? 1.25),
+          glow: {
+            enabled: Boolean(bakedGlow.enabled ?? false),
+            frequency: Number(bakedGlow.frequency ?? 1.2),
+            intensity: Number(bakedGlow.intensity ?? 1.0),
+          },
           voxels: Array.isArray(baked.voxels) ? baked.voxels.map((v) => [...v]) : [],
         };
       }
+    } else {
+      for (const mesh of modelMeshes) {
+        modelGroup.add(mesh);
+      }
+      syncActiveAnimationFrameVisibility();
+      const approxRadius = dbRec?.json
+        ? Math.max(
+            4,
+            (Number(dbRec.json.gridSize) || 12) *
+              (Number(dbRec.json.geometry?.cellSpacingFactor) || 0.6) *
+              (Number(dbRec.json.transform?.scale) || 1) *
+              0.65
+          )
+        : 6;
+      if (groundMesh) {
+        scene.remove(groundMesh);
+        disposeMesh(groundMesh, renderer.gl);
+      }
+      groundMesh = createStudioGroundPlane(renderer.gl, Math.max(40, approxRadius * 4.5));
+      scene.add(groundMesh);
+      const emptyBounds = { center: { x: 0, y: 1, z: 0 }, radius: approxRadius };
+      renderer.setShadowBounds(emptyBounds.center, emptyBounds.radius);
+      if (frameCamera) {
+        controls.frameBounds(emptyBounds);
+      }
+    }
+
+    if (modelSelect.value !== state.presetId) {
+      modelSelect.value = state.presetId;
     }
 
     updateActiveButtons();
@@ -507,6 +1077,17 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
 }
 
 function applyMaterialToLoadedMeshes() {
+  if (state.appMode === 'editor') {
+    const mat = state.editorProject.material;
+    mat.preset = state.material;
+    if (state.material === 'custom') {
+      Object.assign(mat, state.customMaterial);
+    } else {
+      Object.assign(mat, MATERIAL_PRESETS[state.material] || MATERIAL_PRESETS.plastic);
+    }
+    markEditorDirty();
+  }
+
   const matProps = getEffectiveMaterialProps();
   for (const mesh of modelMeshes) {
     Object.assign(mesh, matProps);
@@ -515,6 +1096,15 @@ function applyMaterialToLoadedMeshes() {
 }
 
 function scheduleCustomGeometryRebuild() {
+  if (state.appMode === 'editor') {
+    state.editorProject.geometry = {
+      preset: 'custom',
+      roundType: state.roundType,
+      ...state.customGeometry,
+    };
+    markEditorDirty();
+  }
+
   readoutSubdiv.textContent = String(state.customGeometry.subdivisions);
   readoutRound.textContent = state.customGeometry.roundingFactor.toFixed(2);
   readoutBulge.textContent = state.customGeometry.bulgeAmount.toFixed(2);
@@ -529,27 +1119,636 @@ function scheduleCustomGeometryRebuild() {
   }, 50);
 }
 
+async function saveAutosaveDraftNow() {
+  if (!projectDB) return null;
+  if (autosaveTimer) {
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+  }
+  if (state.appMode === 'editor') {
+    state.editorProject.name =
+      projectNameInput.value.trim() || state.editorProject.name || 'Untitled Project';
+  }
+  const payload = buildExportableUnifiedJson(state.editorProject);
+  const draft = await projectDB.saveDraft(payload);
+  await refreshSavedProjects();
+  return draft;
+}
+
+function scheduleAutosaveDraft() {
+  if (!projectDB) return;
+  if (autosaveTimer) {
+    window.clearTimeout(autosaveTimer);
+  }
+  autosaveTimer = window.setTimeout(() => {
+    autosaveTimer = null;
+    saveAutosaveDraftNow().catch((err) => console.warn('Autosave failed:', err));
+  }, 350);
+}
+
+function markEditorDirty() {
+  state.editorDirty = true;
+  scheduleAutosaveDraft();
+}
+
+async function refreshSavedProjects() {
+  if (!projectDB) return;
+  try {
+    state.savedProjects = await projectDB.list({ includeDraft: true });
+    updateSavedProjectsUI();
+    populateModelSelector();
+  } catch (err) {
+    console.warn('Could not read IndexedDB projects:', err);
+  }
+}
+
+async function openSavedProject(id) {
+  if (!projectDB) return;
+  const rec = await projectDB.get(id);
+  if (!rec || !rec.json) return;
+
+  editHistory.clear();
+  const resolvedId = rec.isDraft
+    ? rec.sourceId || rec.json.id || `proj_${Date.now()}`
+    : rec.id;
+  state.editorProject = normalizeUnifiedProject({
+    ...rec.json,
+    id: resolvedId,
+    name: rec.name,
+  });
+  state.editorDirty = Boolean(rec.isDraft);
+  state.appMode = 'editor';
+  state.animIndex = 0;
+  state.editorAnimPlaying = false;
+  state.autoRotate = false;
+  controls.autoRotate = false;
+  syncInspectorFromUnifiedProject(state.editorProject);
+  rebuildEditorModel({ frameCamera: true, fastBuild: false });
+}
+
+async function deleteSavedProject(id) {
+  if (!projectDB) return;
+  await projectDB.remove(id);
+  const wasViewingDeleted = state.presetId === `db:${id}`;
+  if (wasViewingDeleted) {
+    state.presetId = MODEL_PRESETS[0].id;
+    applyPresetSettingsToState(getPresetById(state.presetId));
+  }
+  if (id === DRAFT_ID) {
+    state.editorDirty = false;
+  }
+  await refreshSavedProjects();
+  if (wasViewingDeleted && state.appMode === 'viewer') {
+    await loadActiveModel({ frameCamera: true });
+  }
+}
+
+async function saveCurrentProjectToDB() {
+  if (!projectDB) return;
+  if (autosaveTimer) {
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+  }
+  state.editorProject.name =
+    projectNameInput.value.trim() || state.editorProject.name || 'Untitled Project';
+  const payload = buildExportableUnifiedJson(state.editorProject);
+  const saved = await projectDB.save({
+    id: state.editorProject.id,
+    name: state.editorProject.name,
+    isDraft: false,
+    json: payload,
+  });
+  state.editorProject.id = saved.id;
+  state.editorDirty = false;
+  await projectDB.clearDraft();
+  if (state.presetId === `db:${DRAFT_ID}`) {
+    state.presetId = `db:${saved.id}`;
+  }
+  await refreshSavedProjects();
+
+  saveProjectBtn.textContent = 'Saved!';
+  if (saveFeedbackTimer) window.clearTimeout(saveFeedbackTimer);
+  saveFeedbackTimer = window.setTimeout(() => {
+    saveProjectBtn.textContent = 'Save';
+    saveFeedbackTimer = null;
+  }, 1400);
+}
+
+function buildExportableUnifiedJson(project) {
+  const out = {
+    id: project.id,
+    name: project.name,
+    gridSize: project.gridSize,
+    colorList: [...project.colorList],
+    sprites: structuredClone(project.sprites),
+    geometry: structuredClone(project.geometry),
+    material: structuredClone(project.material),
+    transform: structuredClone(project.transform),
+    animationSpeed: project.animationSpeed,
+  };
+  if (project.lightConfig && Array.isArray(project.lightConfig.voxels) && project.lightConfig.voxels.length > 0) {
+    out.lightConfig = structuredClone(project.lightConfig);
+  }
+  return out;
+}
+
+function exportCurrentProjectJson() {
+  state.editorProject.name = projectNameInput.value.trim() || state.editorProject.name || 'voxel_model';
+  const payload = buildExportableUnifiedJson(state.editorProject);
+  const jsonText = JSON.stringify(payload, null, 2);
+  const blob = new Blob([jsonText], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+
+  const safeFileName = (state.editorProject.name || state.editorProject.id || 'voxel_model')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_');
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeFileName}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function cloneCurrentPresetToEditor() {
+  if (isDbPresetId(state.presetId)) {
+    const dbId = getDbIdFromPresetId(state.presetId);
+    const rec = findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null);
+    if (rec && rec.json) {
+      const resolvedId = rec.isDraft
+        ? rec.sourceId || rec.json.id || `proj_${Date.now()}`
+        : rec.id;
+      const cloned = normalizeUnifiedProject({ ...rec.json, id: resolvedId, name: rec.name });
+      const snap = loader.getPresetSnapshot();
+      cloned.geometry = {
+        preset: state.geometryMode,
+        roundType: state.roundType,
+        subdivisions: snap.subdivisions,
+        roundingFactor: snap.roundingFactor,
+        bulgeAmount: snap.bulgeAmount,
+        cellSpacingFactor: snap.cellSpacingFactor,
+      };
+      cloned.material = {
+        preset: state.material,
+        ...getEffectiveMaterialProps(),
+      };
+      cloned.lightConfig = structuredClone(state.lightConfig);
+      state.editorProject = cloned;
+      state.editorDirty = Boolean(rec.isDraft);
+      editHistory.clear();
+      state.appMode = 'editor';
+      state.animIndex = 0;
+      state.editorAnimPlaying = false;
+      state.autoRotate = false;
+      controls.autoRotate = false;
+      syncInspectorFromUnifiedProject(state.editorProject);
+      rebuildEditorModel({ frameCamera: true, fastBuild: false });
+      return;
+    }
+  }
+
+  const preset = getPresetById(state.presetId);
+  if (preset.procedural) {
+    state.editorProject = createEmptyProject({ name: `${preset.label} Custom`, gridSize: 12 });
+  } else {
+    const rawJson = await loader.parseJsonFile(preset.path);
+    if (!rawJson) return;
+    const cloned = normalizeUnifiedProject(rawJson, preset);
+    cloned.id = `${preset.id}_${Date.now()}`;
+    cloned.name = `${preset.label} (Edited)`;
+
+    // Preserve active viewer tweaks (geometry, material, lights)
+    const snap = loader.getPresetSnapshot();
+    cloned.geometry = {
+      preset: state.geometryMode,
+      roundType: state.roundType,
+      subdivisions: snap.subdivisions,
+      roundingFactor: snap.roundingFactor,
+      bulgeAmount: snap.bulgeAmount,
+      cellSpacingFactor: snap.cellSpacingFactor,
+    };
+    cloned.material = {
+      preset: state.material,
+      ...getEffectiveMaterialProps(),
+    };
+    if (state.lightConfig.voxels.length > 0) {
+      cloned.lightConfig = structuredClone(state.lightConfig);
+    }
+    state.editorProject = cloned;
+  }
+
+  editHistory.clear();
+  state.appMode = 'editor';
+  state.animIndex = 0;
+  state.editorAnimPlaying = false;
+  state.autoRotate = false;
+  controls.autoRotate = false;
+  syncInspectorFromUnifiedProject(state.editorProject);
+  rebuildEditorModel({ frameCamera: true, fastBuild: false });
+  markEditorDirty();
+}
+
+async function enterEditorMode() {
+  if (isDbPresetId(state.presetId)) {
+    const dbId = getDbIdFromPresetId(state.presetId);
+    const rec = findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null);
+    if (rec && rec.json) {
+      const targetId = rec.isDraft ? rec.sourceId || rec.json.id || state.editorProject.id : rec.id;
+      const shouldLoadFromDb =
+        !state.editorDirty &&
+        (!rec.isDraft ? state.editorProject.id !== targetId : false);
+      if (shouldLoadFromDb) {
+        await openSavedProject(rec.id);
+        return;
+      }
+    }
+  }
+
+  state.appMode = 'editor';
+  state.autoRotate = false;
+  controls.autoRotate = false;
+  syncInspectorFromUnifiedProject(state.editorProject);
+  rebuildEditorModel({ frameCamera: true, fastBuild: false });
+}
+
+async function enterViewerMode() {
+  state.editorProject.name =
+    projectNameInput.value.trim() || state.editorProject.name || 'Untitled Project';
+
+  const hasSavedMatch = state.savedProjects.some(
+    (p) => !p.isDraft && p.id === state.editorProject.id
+  );
+  const needsDraft = state.editorDirty || !hasSavedMatch;
+
+  let targetDbId = state.editorProject.id;
+  if (needsDraft && projectDB) {
+    await saveAutosaveDraftNow();
+    targetDbId = DRAFT_ID;
+  } else {
+    await refreshSavedProjects();
+  }
+
+  state.appMode = 'viewer';
+  state.editorAnimPlaying = false;
+  state.pickMode = false;
+  canvas.classList.toggle('is-picking', false);
+  state.presetId = `db:${targetDbId}`;
+
+  const rec =
+    findSavedProjectRecord(targetDbId) || (projectDB ? await projectDB.get(targetDbId) : null);
+  if (rec && rec.json) {
+    applyDbProjectSettingsToState(rec);
+    const maxFrame = Math.max(0, (rec.json.sprites?.length || 1) - 1);
+    if (state.animIndex > maxFrame) {
+      state.animIndex = 0;
+    }
+  }
+
+  populateModelSelector();
+  await loadActiveModel({ frameCamera: true });
+}
+
+function handleEditorCanvasClick(ndcX, ndcY) {
+  const proj = state.editorProject;
+  const spriteIdx = state.animIndex;
+  const visibleMeshes = modelMeshes.filter((m) => m && m.visible !== false);
+
+  raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+  const hits = raycaster.intersectObjects(visibleMeshes);
+  const hit = hits.length > 0 ? hits[0] : null;
+
+  if (state.editorTool === EditorTool.Light) {
+    if (hit && hit.voxelKey) {
+      const [layer, row, col] = hit.voxelKey.split(',').map(Number);
+      toggleSelectedVoxel(spriteIdx, layer, row, col);
+    }
+    return;
+  }
+
+  if (state.editorTool === EditorTool.Eyedropper) {
+    if (hit && hit.voxelKey) {
+      const [layer, row, col] = hit.voxelKey.split(',').map(Number);
+      const val = getVoxelAt(proj, spriteIdx, layer, row, col);
+      if (val > 0) {
+        state.activeColorIndex = val;
+        updateEditorUI();
+      }
+    }
+    return;
+  }
+
+  if (state.editorTool === EditorTool.Erase) {
+    if (hit && hit.voxelKey) {
+      const [layer, row, col] = hit.voxelKey.split(',').map(Number);
+      editHistory.push(proj);
+      const res = setVoxelAt(proj, spriteIdx, layer, row, col, 0);
+      if (res.changed) {
+        markEditorDirty();
+        rebuildEditorModel({ frameCamera: false, fastBuild: true });
+      }
+    }
+    return;
+  }
+
+  if (state.editorTool === EditorTool.Paint) {
+    if (hit && hit.voxelKey) {
+      const [layer, row, col] = hit.voxelKey.split(',').map(Number);
+      editHistory.push(proj);
+      const res = setVoxelAt(proj, spriteIdx, layer, row, col, state.activeColorIndex);
+      if (res.changed) {
+        markEditorDirty();
+        rebuildEditorModel({ frameCamera: false, fastBuild: true });
+      }
+    }
+    return;
+  }
+
+  if (state.editorTool === EditorTool.Add) {
+    if (hit && hit.voxelKey) {
+      const adj = computeAdjacentCellFromHit(hit);
+      if (!adj) return;
+      editHistory.push(proj);
+      const res = setVoxelAt(proj, spriteIdx, adj.layer, adj.row, adj.col, state.activeColorIndex);
+      if (res.changed) {
+        markEditorDirty();
+        rebuildEditorModel({ frameCamera: false, fastBuild: true });
+      }
+    } else {
+      const activeMesh = modelMeshes[spriteIdx] || modelMeshes[0] || null;
+      const floorTarget = intersectRayWithFloorGrid(raycaster.ray, activeMesh, proj, spriteIdx);
+      if (floorTarget) {
+        editHistory.push(proj);
+        const res = setVoxelAt(
+          proj,
+          spriteIdx,
+          floorTarget.layer,
+          floorTarget.row,
+          floorTarget.col,
+          state.activeColorIndex
+        );
+        if (res.changed) {
+          markEditorDirty();
+          rebuildEditorModel({ frameCamera: false, fastBuild: true });
+        }
+      }
+    }
+  }
+}
+
 function bindUIEvents() {
-  modelSelect.addEventListener('change', () => {
+  modeViewerBtn.addEventListener('click', () => {
+    if (state.appMode !== 'viewer') enterViewerMode();
+  });
+
+  modeEditorBtn.addEventListener('click', () => {
+    if (state.appMode !== 'editor') enterEditorMode();
+  });
+
+  cloneToEditorBtn.addEventListener('click', () => {
+    cloneCurrentPresetToEditor();
+  });
+
+  modelSelect.addEventListener('change', async () => {
     state.presetId = modelSelect.value;
     state.lightConfig.voxels = [];
-    const preset = getPresetById(state.presetId);
-    applyPresetSettingsToState(preset);
+    if (isDbPresetId(state.presetId)) {
+      const dbId = getDbIdFromPresetId(state.presetId);
+      const rec = findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null);
+      applyDbProjectSettingsToState(rec);
+    } else {
+      const preset = getPresetById(state.presetId);
+      applyPresetSettingsToState(preset);
+    }
     loadActiveModel({ frameCamera: true });
   });
 
-  restorePresetBtn.addEventListener('click', () => {
-    state.lightConfig.voxels = [];
-    const preset = getPresetById(state.presetId);
-    applyPresetSettingsToState(preset);
-    loadActiveModel({ frameCamera: true });
+  editorResetViewBtn.addEventListener('click', () => {
+    controls.reset();
   });
 
+  // Project DB + Import/Export
+  projectNameInput.addEventListener('input', () => {
+    state.editorProject.name = projectNameInput.value;
+    markEditorDirty();
+  });
+
+  newProjectBtn.addEventListener('click', () => {
+    editHistory.clear();
+    const savedOnlyCount = state.savedProjects.filter((p) => !p.isDraft).length;
+    state.editorProject = createEmptyProject({
+      name: `Model ${savedOnlyCount + 1}`,
+      gridSize: state.editorProject.gridSize || 12,
+    });
+    state.editorDirty = false;
+    state.animIndex = 0;
+    state.editorAnimPlaying = false;
+    syncInspectorFromUnifiedProject(state.editorProject);
+    rebuildEditorModel({ frameCamera: true, fastBuild: false });
+  });
+
+  saveProjectBtn.addEventListener('click', () => {
+    saveCurrentProjectToDB();
+  });
+
+  exportJsonBtn.addEventListener('click', () => {
+    exportCurrentProjectJson();
+  });
+
+  importJsonBtn.addEventListener('click', () => {
+    importJsonInput.value = '';
+    importJsonInput.click();
+  });
+
+  importJsonInput.addEventListener('change', async () => {
+    const file = importJsonInput.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      editHistory.clear();
+      state.editorProject = normalizeUnifiedProject(parsed);
+      state.editorProject.id = parsed.id || `import_${Date.now()}`;
+      state.editorProject.name = parsed.name || file.name.replace(/\.json$/i, '');
+      state.appMode = 'editor';
+      state.animIndex = 0;
+      state.editorAnimPlaying = false;
+      syncInspectorFromUnifiedProject(state.editorProject);
+      rebuildEditorModel({ frameCamera: true, fastBuild: false });
+      markEditorDirty();
+    } catch (err) {
+      console.error('Invalid JSON project file:', err);
+    }
+  });
+
+  // Editor tools & Undo/Redo
+  toolButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.editorTool = btn.dataset.tool;
+      updateActiveButtons();
+    });
+  });
+
+  undoBtn.addEventListener('click', () => {
+    const prev = editHistory.undo(state.editorProject);
+    if (!prev) return;
+    state.editorProject = prev;
+    syncInspectorFromUnifiedProject(state.editorProject);
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  });
+
+  redoBtn.addEventListener('click', () => {
+    const next = editHistory.redo(state.editorProject);
+    if (!next) return;
+    state.editorProject = next;
+    syncInspectorFromUnifiedProject(state.editorProject);
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  });
+
+  gridSizeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextSize = Number(btn.dataset.grid);
+      if (nextSize === state.editorProject.gridSize) return;
+      editHistory.push(state.editorProject);
+      resizeProjectGrid(state.editorProject, nextSize);
+      markEditorDirty();
+      rebuildEditorModel({ frameCamera: true, fastBuild: false });
+    });
+  });
+
+  // Color Palette
+  editorColorInput.addEventListener('input', () => {
+    editorColorHex.textContent = editorColorInput.value.toUpperCase();
+  });
+
+  addColorBtn.addEventListener('click', () => {
+    editHistory.push(state.editorProject);
+    state.editorProject.colorList.push(editorColorInput.value);
+    state.activeColorIndex = state.editorProject.colorList.length;
+    markEditorDirty();
+    updateEditorUI();
+  });
+
+  updateColorBtn.addEventListener('click', () => {
+    const idx = state.activeColorIndex - 1;
+    if (idx < 0 || idx >= state.editorProject.colorList.length) return;
+    editHistory.push(state.editorProject);
+    state.editorProject.colorList[idx] = editorColorInput.value;
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: true });
+  });
+
+  removeColorBtn.addEventListener('click', () => {
+    const list = state.editorProject.colorList;
+    if (list.length <= 1) return;
+    const removeOneBased = state.activeColorIndex;
+    editHistory.push(state.editorProject);
+    list.splice(removeOneBased - 1, 1);
+
+    // Remap color indices in all frames
+    for (const frame of state.editorProject.sprites) {
+      for (const layer of frame) {
+        for (let i = 0; i < layer.length; i++) {
+          const val = layer[i];
+          if (val === removeOneBased) {
+            layer[i] = 0;
+          } else if (val > removeOneBased) {
+            layer[i] = val - 1;
+          }
+        }
+      }
+    }
+    state.activeColorIndex = Math.max(1, Math.min(list.length, removeOneBased));
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  });
+
+  // Frames
+  addFrameBtn.addEventListener('click', () => {
+    editHistory.push(state.editorProject);
+    state.editorAnimPlaying = false;
+    state.editorProject.sprites.push([createBlankLayer(state.editorProject.gridSize)]);
+    state.animIndex = state.editorProject.sprites.length - 1;
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  });
+
+  dupFrameBtn.addEventListener('click', () => {
+    editHistory.push(state.editorProject);
+    state.editorAnimPlaying = false;
+    const currIdx = state.animIndex;
+    const clonedFrame = structuredClone(state.editorProject.sprites[currIdx]);
+    state.editorProject.sprites.splice(currIdx + 1, 0, clonedFrame);
+
+    // Shift lightConfig sprite indices & duplicate frame's lights
+    const nextLights = [];
+    for (const [s, l, r, c] of state.editorProject.lightConfig.voxels) {
+      if (s > currIdx) {
+        nextLights.push([s + 1, l, r, c]);
+      } else if (s === currIdx) {
+        nextLights.push([s, l, r, c]);
+        nextLights.push([s + 1, l, r, c]);
+      } else {
+        nextLights.push([s, l, r, c]);
+      }
+    }
+    state.editorProject.lightConfig.voxels = nextLights;
+    state.animIndex = currIdx + 1;
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  });
+
+  delFrameBtn.addEventListener('click', () => {
+    if (state.editorProject.sprites.length <= 1) return;
+    editHistory.push(state.editorProject);
+    state.editorAnimPlaying = false;
+    const delIdx = state.animIndex;
+    state.editorProject.sprites.splice(delIdx, 1);
+    state.editorProject.lightConfig.voxels = state.editorProject.lightConfig.voxels
+      .filter(([s]) => s !== delIdx)
+      .map(([s, l, r, c]) => (s > delIdx ? [s - 1, l, r, c] : [s, l, r, c]));
+    state.animIndex = Math.max(0, Math.min(state.editorProject.sprites.length - 1, delIdx));
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  });
+
+  editorAnimPlayBtn.addEventListener('click', () => {
+    state.editorAnimPlaying = !state.editorAnimPlaying;
+    state.lastAnimTick = performance.now();
+    updateEditorUI();
+  });
+
+  sliderAnimSpeed.addEventListener('input', () => {
+    state.editorProject.animationSpeed = Number(sliderAnimSpeed.value);
+    valAnimSpeed.textContent = String(state.editorProject.animationSpeed);
+    markEditorDirty();
+  });
+
+  // Transform (unified JSON)
+  const onTransformInput = () => {
+    const t = state.editorProject.transform;
+    t.scale = Number(sliderTransformScale.value);
+    t.rotation.x = Number(sliderRotX.value) * RADIAN;
+    t.rotation.y = Number(sliderRotY.value) * RADIAN;
+    t.rotation.z = Number(sliderRotZ.value) * RADIAN;
+    markEditorDirty();
+    rebuildEditorModel({ frameCamera: false, fastBuild: true });
+  };
+  sliderTransformScale.addEventListener('input', onTransformInput);
+  sliderRotX.addEventListener('input', onTransformInput);
+  sliderRotY.addEventListener('input', onTransformInput);
+  sliderRotZ.addEventListener('input', onTransformInput);
+
+  // Geometry Preset & Round Type
   geometryButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const rawVal = btn.dataset.geom;
       if (rawVal === 'custom') {
-        const snap = loader.getPresetSnapshot();
+        const snap =
+          state.appMode === 'editor' ? state.editorProject.geometry : loader.getPresetSnapshot();
         state.customGeometry = {
           subdivisions: snap.subdivisions,
           roundingFactor: snap.roundingFactor,
@@ -557,10 +1756,30 @@ function bindUIEvents() {
           cellSpacingFactor: snap.cellSpacingFactor,
         };
         state.geometryMode = 'custom';
+        if (state.appMode === 'editor') {
+          state.editorProject.geometry = {
+            preset: 'custom',
+            roundType: state.roundType,
+            ...state.customGeometry,
+          };
+          markEditorDirty();
+        }
         syncCustomGeometrySliders();
         loadActiveModel({ frameCamera: false });
       } else {
         state.geometryMode = rawVal === 'raw' ? 'raw' : Number(rawVal);
+        if (state.appMode === 'editor') {
+          const presetBlock =
+            state.geometryMode === 'raw'
+              ? RAW_VOXEL_PRESET
+              : GEOMETRY_PRESETS[Number(state.geometryMode)] || GEOMETRY_PRESETS[2];
+          state.editorProject.geometry = {
+            preset: state.geometryMode,
+            roundType: state.roundType,
+            ...presetBlock,
+          };
+          markEditorDirty();
+        }
         loadActiveModel({ frameCamera: false });
       }
     });
@@ -585,6 +1804,10 @@ function bindUIEvents() {
   roundButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       state.roundType = btn.dataset.round;
+      if (state.appMode === 'editor') {
+        state.editorProject.geometry.roundType = state.roundType;
+        markEditorDirty();
+      }
       loadActiveModel({ frameCamera: false });
     });
   });
@@ -674,9 +1897,10 @@ function bindUIEvents() {
   });
 
   togglePanelBtn.addEventListener('click', () => {
-    const collapsed = inspectorPanel.classList.toggle('is-collapsed');
-    togglePanelBtn.textContent = collapsed ? 'Inspector' : 'Hide Panel';
+    const collapsed = inspectorContainer.classList.toggle('is-collapsed');
     togglePanelBtn.setAttribute('aria-expanded', String(!collapsed));
+    togglePanelBtn.setAttribute('aria-label', collapsed ? 'Show panel' : 'Hide panel');
+    togglePanelBtn.title = collapsed ? 'Show panel' : 'Hide panel';
   });
 
   animToggleBtn.addEventListener('click', () => {
@@ -693,6 +1917,11 @@ function bindUIEvents() {
   });
 
   pickCubesBtn.addEventListener('click', () => {
+    if (state.appMode === 'editor') {
+      state.editorTool = state.editorTool === EditorTool.Light ? EditorTool.Add : EditorTool.Light;
+      updateActiveButtons();
+      return;
+    }
     if (!modelSupportsVoxelPicking()) return;
     state.pickMode = !state.pickMode;
     if (state.pickMode && state.autoRotate) {
@@ -703,34 +1932,32 @@ function bindUIEvents() {
   });
 
   clearLightsBtn.addEventListener('click', () => {
-    state.lightConfig.voxels = [];
+    const cfg = getActiveLightConfig();
+    cfg.voxels = [];
+    if (state.appMode === 'editor') {
+      state.lightConfig = structuredClone(cfg);
+      markEditorDirty();
+    }
     applyCurrentLightConfig();
     updateLightUI();
   });
 
-  copyLightsJsonBtn.addEventListener('click', async () => {
-    const payload = JSON.stringify({ lightConfig: state.lightConfig }, null, 2);
-    try {
-      await navigator.clipboard.writeText(payload);
-    } catch {
-      lightExportJson.hidden = false;
-      lightExportJson.focus();
-      lightExportJson.select();
-    }
-    copyLightsJsonBtn.textContent = 'Copied!';
-    if (copyFeedbackTimer) window.clearTimeout(copyFeedbackTimer);
-    copyFeedbackTimer = window.setTimeout(() => {
-      copyLightsJsonBtn.textContent = 'Copy JSON';
-      copyFeedbackTimer = null;
-    }, 1500);
-  });
-
   const onLightModulatorInput = () => {
-    state.lightConfig.color = lightColorInput.value;
-    state.lightConfig.intensity = Number(sliderLightIntensity.value);
-    state.lightConfig.distance = Number(sliderLightDistance.value);
-    state.lightConfig.decay = Number(sliderLightDecay.value);
-    state.lightConfig.emissive = Number(sliderLightEmissive.value);
+    const cfg = getActiveLightConfig();
+    cfg.color = lightColorInput.value;
+    cfg.intensity = Number(sliderLightIntensity.value);
+    cfg.distance = Number(sliderLightDistance.value);
+    cfg.decay = Number(sliderLightDecay.value);
+    cfg.emissive = Number(sliderLightEmissive.value);
+    if (!cfg.glow || typeof cfg.glow !== 'object') {
+      cfg.glow = { enabled: false, frequency: 1.2, intensity: 1.0 };
+    }
+    cfg.glow.frequency = Number(sliderGlowFreq.value);
+    cfg.glow.intensity = Number(sliderGlowIntensity.value);
+    if (state.appMode === 'editor') {
+      state.lightConfig = structuredClone(cfg);
+      markEditorDirty();
+    }
     applyCurrentLightConfig();
     updateLightUI();
   };
@@ -740,6 +1967,24 @@ function bindUIEvents() {
   sliderLightDistance.addEventListener('input', onLightModulatorInput);
   sliderLightDecay.addEventListener('input', onLightModulatorInput);
   sliderLightEmissive.addEventListener('input', onLightModulatorInput);
+  sliderGlowFreq.addEventListener('input', onLightModulatorInput);
+  sliderGlowIntensity.addEventListener('input', onLightModulatorInput);
+
+  glowButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cfg = getActiveLightConfig();
+      if (!cfg.glow || typeof cfg.glow !== 'object') {
+        cfg.glow = { enabled: false, frequency: 1.2, intensity: 1.0 };
+      }
+      cfg.glow.enabled = btn.dataset.glow === 'on';
+      if (state.appMode === 'editor') {
+        state.lightConfig = structuredClone(cfg);
+        markEditorDirty();
+      }
+      applyCurrentLightConfig();
+      updateLightUI();
+    });
+  });
 
   sliderSunIntensity.addEventListener('input', () => {
     state.sunIntensity = Number(sliderSunIntensity.value);
@@ -757,7 +2002,7 @@ function bindUIEvents() {
   });
 
   canvas.addEventListener('pointerup', (e) => {
-    if (!state.pickMode || !pickPointerStart) return;
+    if (!pickPointerStart) return;
     const start = pickPointerStart;
     pickPointerStart = null;
     if (start.button !== 0 || start.shiftKey) return;
@@ -765,10 +2010,15 @@ function bindUIEvents() {
 
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-
     const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
 
+    if (state.appMode === 'editor') {
+      handleEditorCanvasClick(ndcX, ndcY);
+      return;
+    }
+
+    if (!state.pickMode) return;
     const visibleMeshes = modelMeshes.filter((m) => m && m.visible !== false);
     if (visibleMeshes.length === 0) return;
 
@@ -781,7 +2031,95 @@ function bindUIEvents() {
     }
   });
 
+  window.addEventListener('keydown', (e) => {
+    if (state.appMode !== 'editor') return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        redoBtn.click();
+      } else {
+        undoBtn.click();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redoBtn.click();
+    }
+  });
+
+  const PANEL_WIDTH_KEY = 'air_engine_panel_width';
+  const DEFAULT_PANEL_WIDTH = 304;
+  const MIN_PANEL_WIDTH = 236;
+  const getMaxPanelWidth = () => Math.max(MIN_PANEL_WIDTH, Math.min(620, window.innerWidth - 48));
+  const clampPanelWidth = (w) => Math.round(Math.max(MIN_PANEL_WIDTH, Math.min(getMaxPanelWidth(), w)));
+
+  const applyPanelWidth = (w, persist = false) => {
+    const clamped = clampPanelWidth(w);
+    document.documentElement.style.setProperty('--panel-width', `${clamped}px`);
+    if (persist) {
+      try {
+        localStorage.setItem(PANEL_WIDTH_KEY, String(clamped));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return clamped;
+  };
+
+  try {
+    const savedW = Number(localStorage.getItem(PANEL_WIDTH_KEY));
+    if (Number.isFinite(savedW) && savedW >= MIN_PANEL_WIDTH) {
+      applyPanelWidth(savedW, false);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  let resizeDrag = null;
+  panelResizeHandle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || inspectorContainer.classList.contains('is-collapsed')) return;
+    e.preventDefault();
+    const rect = inspectorContainer.getBoundingClientRect();
+    resizeDrag = { pointerId: e.pointerId, startX: e.clientX, startWidth: rect.width };
+    inspectorContainer.classList.add('is-resizing');
+    panelResizeHandle.setPointerCapture(e.pointerId);
+  });
+
+  panelResizeHandle.addEventListener('pointermove', (e) => {
+    if (!resizeDrag || e.pointerId !== resizeDrag.pointerId) return;
+    const delta = resizeDrag.startX - e.clientX;
+    applyPanelWidth(resizeDrag.startWidth + delta, false);
+  });
+
+  const endResizeDrag = (e) => {
+    if (!resizeDrag || e.pointerId !== resizeDrag.pointerId) return;
+    const delta = resizeDrag.startX - e.clientX;
+    applyPanelWidth(resizeDrag.startWidth + delta, true);
+    resizeDrag = null;
+    inspectorContainer.classList.remove('is-resizing');
+  };
+
+  panelResizeHandle.addEventListener('pointerup', endResizeDrag);
+  panelResizeHandle.addEventListener('pointercancel', endResizeDrag);
+  panelResizeHandle.addEventListener('dblclick', () => {
+    applyPanelWidth(DEFAULT_PANEL_WIDTH, true);
+  });
+  panelResizeHandle.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const curr = inspectorContainer.getBoundingClientRect().width;
+      const step = e.key === 'ArrowLeft' ? 16 : -16;
+      applyPanelWidth(curr + step, true);
+    }
+  });
+
   window.addEventListener('resize', () => {
+    const curr = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width'));
+    if (Number.isFinite(curr)) {
+      applyPanelWidth(curr, false);
+    }
     if (!renderer || !camera) return;
     renderer.resize();
     camera.aspect = renderer.canvas.width / Math.max(1, renderer.canvas.height);
@@ -797,14 +2135,29 @@ function renderLoop(now) {
 
   controls.update(dt);
 
-  if (modelMeshes.length > 1 && state.animPlaying) {
-    const preset = getPresetById(state.presetId);
-    const intervalMs = preset.animationSpeed || 80;
+  const isPlayingAnim =
+    modelMeshes.length > 1 &&
+    (state.appMode === 'editor' ? state.editorAnimPlaying : state.animPlaying);
+
+  if (isPlayingAnim) {
+    const intervalMs =
+      state.appMode === 'editor'
+        ? state.editorProject.animationSpeed || 120
+        : isDbPresetId(state.presetId)
+          ? state.activeDbRecord?.json?.animationSpeed || 120
+          : getPresetById(state.presetId).animationSpeed || 80;
+
     if (now - state.lastAnimTick >= intervalMs) {
       state.animIndex = (state.animIndex + 1) % modelMeshes.length;
       state.lastAnimTick = now;
       syncActiveAnimationFrameVisibility();
-      animFrameLabel.textContent = `${state.animIndex + 1} / ${modelMeshes.length}`;
+      if (state.appMode === 'editor') {
+        editorFrameCountLabel.textContent = `${state.animIndex + 1} / ${modelMeshes.length}`;
+        const chips = frameChips.querySelectorAll('.frame-chip');
+        chips.forEach((c, idx) => c.classList.toggle('is-active', idx === state.animIndex));
+      } else {
+        animFrameLabel.textContent = `${state.animIndex + 1} / ${modelMeshes.length}`;
+      }
     }
   }
 
@@ -812,7 +2165,7 @@ function renderLoop(now) {
   requestAnimationFrame(renderLoop);
 }
 
-function init() {
+async function init() {
   try {
     renderer = new VoxelRenderer({
       canvas,
@@ -848,14 +2201,30 @@ function init() {
 
   loader = new VoxelModelLoader({ gl: renderer.gl, globalScale: 1 });
   raycaster = new Raycaster();
+  projectDB = new VoxelProjectDB();
 
   populateModelSelector();
   applyPresetSettingsToState(getPresetById(state.presetId));
   bindUIEvents();
 
-  loadActiveModel({ frameCamera: true }).then(() => {
-    requestAnimationFrame(renderLoop);
-  });
+  await refreshSavedProjects();
+  try {
+    const draft = await projectDB.getDraft();
+    if (draft && draft.json) {
+      const resolvedId = draft.sourceId || draft.json.id || `proj_${Date.now()}`;
+      state.editorProject = normalizeUnifiedProject({
+        ...draft.json,
+        id: resolvedId,
+        name: draft.name,
+      });
+      state.editorDirty = true;
+    }
+  } catch (err) {
+    console.warn('Could not restore autosave draft:', err);
+  }
+
+  await loadActiveModel({ frameCamera: true });
+  requestAnimationFrame(renderLoop);
 }
 
 init();

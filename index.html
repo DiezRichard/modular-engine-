@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Voxel Engine — Model Loader</title>
-  <meta name="description" content="Abstracted WebGL2 voxel graphics engine and preset-preserving JSON model loader." />
+  <title>Air Engine</title>
+  <meta name="description" content="Air Engine — WebGL2 voxel graphics engine, model viewer, and 3D voxel editor by Richard Diez." />
+  <meta name="author" content="Richard Diez" />
+  <meta property="og:title" content="Air Engine" />
+  <meta property="og:description" content="Air Engine — WebGL2 voxel graphics engine, model viewer, and 3D voxel editor by Richard Diez." />
   <meta name="theme-color" content="#11161d" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,28 +20,221 @@
 </head>
 <body>
   <div id="viewportShell" class="viewport-shell">
-    <canvas id="viewportCanvas" class="viewport-canvas" aria-label="3D Voxel Engine Viewport"></canvas>
+    <canvas id="viewportCanvas" class="viewport-canvas" aria-label="Air Engine 3D Viewport"></canvas>
 
     <header class="top-bar">
-      <div class="brand-title">Voxel Engine</div>
-      <div class="top-bar-actions">
-        <button id="autoRotateBtn" type="button" class="toolbar-btn" aria-pressed="true">Auto-Orbit</button>
-        <button id="resetViewBtn" type="button" class="toolbar-btn">Reset View</button>
-        <button id="togglePanelBtn" type="button" class="toolbar-btn toolbar-btn-primary" aria-expanded="true">Hide Panel</button>
+      <div class="brand-title">Air Engine</div>
+      <div class="segmented-row mode-switch" role="group" aria-label="Workspace mode">
+        <button id="modeViewerBtn" type="button" class="seg-btn is-active" aria-pressed="true">Viewer</button>
+        <button id="modeEditorBtn" type="button" class="seg-btn" aria-pressed="false">Editor</button>
       </div>
     </header>
 
-    <aside id="inspectorPanel" class="inspector-panel" aria-label="Model &amp; Engine Inspector">
-      <section class="inspector-section">
+    <div id="inspectorContainer" class="inspector-container">
+      <button
+        id="togglePanelBtn"
+        type="button"
+        class="panel-collapse-tab"
+        aria-expanded="true"
+        aria-label="Hide panel"
+        title="Hide panel"
+      >
+        <span class="collapse-chevron" aria-hidden="true">›</span>
+      </button>
+      <div
+        id="panelResizeHandle"
+        class="panel-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize panel width"
+        tabindex="0"
+        title="Drag to resize panel (double-click to reset)"
+      ></div>
+      <aside id="inspectorPanel" class="inspector-panel" aria-label="Model &amp; Engine Inspector">
+        <section id="viewerModelSection" class="inspector-section">
+          <div class="section-header">
+            <h2 class="section-title">Model</h2>
+            <div class="header-actions">
+              <button id="cloneToEditorBtn" type="button" class="text-action-btn">Edit Copy</button>
+            </div>
+          </div>
+          <select id="modelSelect" class="model-select" aria-label="Select voxel model"></select>
+          <div class="meta-inline">
+            <span>Preset Scale</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span id="readoutScale" class="mono-num">1.00×</span>
+          </div>
+        </section>
+
+        <section id="viewerCameraSection" class="inspector-section">
+          <h2 class="section-title">Camera</h2>
+          <div class="segmented-row">
+            <button id="autoRotateBtn" type="button" class="seg-btn is-active" aria-pressed="true">Auto-Orbit</button>
+            <button id="resetViewBtn" type="button" class="seg-btn">Reset View</button>
+          </div>
+        </section>
+
+      <section id="editorFramesSection" class="inspector-section" hidden>
         <div class="section-header">
-          <h2 class="section-title">Model</h2>
-          <button id="restorePresetBtn" type="button" class="text-action-btn">Original Preset</button>
+          <h2 class="section-title">Animation Frames</h2>
+          <span id="editorFrameCountLabel" class="mono-num">1 / 1</span>
         </div>
-        <select id="modelSelect" class="model-select" aria-label="Select voxel model"></select>
-        <div class="meta-inline">
-          <span>Preset Scale</span>
-          <span class="meta-sep" aria-hidden="true">·</span>
-          <span id="readoutScale" class="mono-num">1.00×</span>
+        <div id="frameChips" class="frame-chips" role="group" aria-label="Animation frames"></div>
+        <div class="segmented-row frame-actions">
+          <button id="addFrameBtn" type="button" class="seg-btn">+ Blank</button>
+          <button id="dupFrameBtn" type="button" class="seg-btn">Duplicate</button>
+          <button id="delFrameBtn" type="button" class="seg-btn">Delete</button>
+          <button id="editorAnimPlayBtn" type="button" class="seg-btn">Play</button>
+        </div>
+        <div class="custom-sliders">
+          <label class="slider-row">
+            <span class="slider-label">Speed (ms) <span id="valAnimSpeed" class="mono-num">120</span></span>
+            <input id="sliderAnimSpeed" type="range" min="40" max="500" step="10" value="120" />
+          </label>
+        </div>
+      </section>
+
+      <section id="editorProjectSection" class="inspector-section" hidden>
+        <div class="section-header">
+          <h2 class="section-title">Project (IndexedDB)</h2>
+          <span id="savedProjectsCount" class="mono-num">0 saved</span>
+        </div>
+        <input
+          id="projectNameInput"
+          type="text"
+          class="text-input"
+          value="New Voxel Model"
+          placeholder="Project name"
+          aria-label="Project name"
+        />
+        <div class="segmented-row editor-project-actions">
+          <button id="newProjectBtn" type="button" class="seg-btn">New</button>
+          <button id="saveProjectBtn" type="button" class="seg-btn is-active">Save</button>
+          <button id="importJsonBtn" type="button" class="seg-btn">Import</button>
+          <button id="exportJsonBtn" type="button" class="seg-btn">Export</button>
+        </div>
+        <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+
+        <div id="savedProjectsList" class="saved-projects-list" aria-label="Saved local projects"></div>
+      </section>
+
+      <section id="editorToolsSection" class="inspector-section" hidden>
+        <div class="section-header">
+          <h2 class="section-title">Editor Tools</h2>
+          <div class="header-actions">
+            <button id="editorResetViewBtn" type="button" class="text-action-btn">Reset View</button>
+            <button id="undoBtn" type="button" class="text-action-btn" disabled>Undo</button>
+            <button id="redoBtn" type="button" class="text-action-btn" disabled>Redo</button>
+          </div>
+        </div>
+        <div class="segmented-row editor-tools-row" role="group" aria-label="Voxel editing tool">
+          <button type="button" class="seg-btn is-active" data-tool="add">+ Cube</button>
+          <button type="button" class="seg-btn" data-tool="paint">Paint</button>
+          <button type="button" class="seg-btn" data-tool="erase">Erase</button>
+          <button type="button" class="seg-btn" data-tool="eyedropper">Pick</button>
+          <button type="button" class="seg-btn" data-tool="light">Light</button>
+        </div>
+        <div class="control-row">
+          <span class="control-label">Grid Size</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Voxel grid size">
+            <button type="button" class="seg-btn" data-grid="8">8</button>
+            <button type="button" class="seg-btn" data-grid="12">12</button>
+            <button type="button" class="seg-btn" data-grid="16">16</button>
+            <button type="button" class="seg-btn" data-grid="24">24</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="editorPaletteSection" class="inspector-section" hidden>
+        <div class="section-header">
+          <h2 class="section-title">Color Palette</h2>
+          <div class="color-swatch-wrap">
+            <input id="editorColorInput" type="color" value="#38bdf8" aria-label="Active palette color" />
+            <span id="editorColorHex" class="mono-num">#38BDF8</span>
+          </div>
+        </div>
+        <div id="paletteSwatches" class="palette-swatches" role="group" aria-label="Project colors"></div>
+        <div class="segmented-row palette-actions">
+          <button id="addColorBtn" type="button" class="seg-btn">+ Add Color</button>
+          <button id="updateColorBtn" type="button" class="seg-btn">Apply</button>
+          <button id="removeColorBtn" type="button" class="seg-btn">Delete</button>
+        </div>
+      </section>
+
+      <section id="editorLightsSection" class="inspector-section" hidden>
+        <div class="section-header">
+          <h2 class="section-title">Voxel Lights</h2>
+          <span id="selectedCubesBadge" class="mono-num">0 cubes</span>
+        </div>
+        <div class="segmented-row light-actions-row">
+          <button id="pickCubesBtn" type="button" class="seg-btn" aria-pressed="false">Pick Cubes</button>
+          <button id="clearLightsBtn" type="button" class="seg-btn" disabled>Clear</button>
+        </div>
+        <p id="lightPickHint" class="light-hint">Select Light tool or click Pick Cubes to mark glowing voxels.</p>
+
+        <div id="voxelLightModulator" class="custom-sliders">
+          <div class="color-picker-row">
+            <span class="slider-label">Light Color</span>
+            <div class="color-swatch-wrap">
+              <input id="lightColorInput" type="color" value="#ff9d2e" aria-label="Point light color" />
+              <span id="lightColorHex" class="mono-num">#FF9D2E</span>
+            </div>
+          </div>
+          <label class="slider-row">
+            <span class="slider-label">Intensity <span id="valLightIntensity" class="mono-num">2.5</span></span>
+            <input id="sliderLightIntensity" type="range" min="0" max="8" step="0.1" value="2.5" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Distance <span id="valLightDistance" class="mono-num">24</span></span>
+            <input id="sliderLightDistance" type="range" min="0" max="60" step="1" value="24" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Decay <span id="valLightDecay" class="mono-num">1.8</span></span>
+            <input id="sliderLightDecay" type="range" min="0.2" max="4" step="0.1" value="1.8" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Emissive <span id="valLightEmissive" class="mono-num">1.25</span></span>
+            <input id="sliderLightEmissive" type="range" min="0" max="3" step="0.05" value="1.25" />
+          </label>
+          <div class="control-row">
+            <span class="control-label">Glow Mode</span>
+            <div class="segmented-row segmented-compact" role="group" aria-label="Glow light pulse mode">
+              <button type="button" class="seg-btn is-active" data-glow="off" aria-pressed="true">Off</button>
+              <button type="button" class="seg-btn" data-glow="on" aria-pressed="false">Glow</button>
+            </div>
+          </div>
+          <div id="glowControls" class="custom-sliders" hidden>
+            <label class="slider-row">
+              <span class="slider-label">Frequency <span id="valGlowFreq" class="mono-num">1.2 Hz</span></span>
+              <input id="sliderGlowFreq" type="range" min="0.2" max="6" step="0.1" value="1.2" />
+            </label>
+            <label class="slider-row">
+              <span class="slider-label">Glow Power <span id="valGlowIntensity" class="mono-num">1.00</span></span>
+              <input id="sliderGlowIntensity" type="range" min="0" max="2.5" step="0.05" value="1.0" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="editorTransformSection" class="inspector-section" hidden>
+        <h2 class="section-title">Transform (Unified JSON)</h2>
+        <div class="custom-sliders transform-sliders">
+          <label class="slider-row">
+            <span class="slider-label">Scale <span id="valTransformScale" class="mono-num">1.00</span></span>
+            <input id="sliderTransformScale" type="range" min="0.2" max="5" step="0.1" value="1" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Rot X <span id="valRotX" class="mono-num">0°</span></span>
+            <input id="sliderRotX" type="range" min="-180" max="180" step="15" value="0" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Rot Y <span id="valRotY" class="mono-num">0°</span></span>
+            <input id="sliderRotY" type="range" min="-180" max="180" step="15" value="0" />
+          </label>
+          <label class="slider-row">
+            <span class="slider-label">Rot Z <span id="valRotZ" class="mono-num">0°</span></span>
+            <input id="sliderRotZ" type="range" min="-180" max="180" step="15" value="0" />
+          </label>
         </div>
       </section>
 
@@ -53,7 +249,7 @@
         </div>
       </section>
 
-      <section class="inspector-section">
+      <section id="editorGeometrySection" class="inspector-section" hidden>
         <h2 class="section-title">Geometry Preset</h2>
         <div class="segmented-grid-7" role="group" aria-label="Geometry preset">
           <button type="button" class="seg-btn" data-geom="1">1</button>
@@ -104,7 +300,7 @@
         </div>
       </section>
 
-      <section class="inspector-section">
+      <section id="editorRoundSection" class="inspector-section" hidden>
         <h2 class="section-title">Round Type</h2>
         <div class="segmented-row" role="group" aria-label="Round type">
           <button type="button" class="seg-btn" data-round="edges">Edges</button>
@@ -113,7 +309,7 @@
         </div>
       </section>
 
-      <section class="inspector-section">
+      <section id="editorMaterialSection" class="inspector-section" hidden>
         <h2 class="section-title">Material</h2>
         <div class="segmented-row" role="group" aria-label="Material preset">
           <button type="button" class="seg-btn" data-material="plastic">Plastic</button>
@@ -142,52 +338,7 @@
         </div>
       </section>
 
-      <section class="inspector-section">
-        <div class="section-header">
-          <h2 class="section-title">Voxel Lights</h2>
-          <span id="selectedCubesBadge" class="mono-num">0 cubes</span>
-        </div>
-        <div class="segmented-row light-actions-row">
-          <button id="pickCubesBtn" type="button" class="seg-btn" aria-pressed="false">Pick Cubes</button>
-          <button id="clearLightsBtn" type="button" class="seg-btn" disabled>Clear</button>
-          <button id="copyLightsJsonBtn" type="button" class="seg-btn" disabled>Copy JSON</button>
-        </div>
-        <p id="lightPickHint" class="light-hint">Enable Pick Cubes and click cubes on the model to emit light.</p>
-
-        <div id="voxelLightModulator" class="custom-sliders">
-          <div class="color-picker-row">
-            <span class="slider-label">Light Color</span>
-            <div class="color-swatch-wrap">
-              <input id="lightColorInput" type="color" value="#ff9d2e" aria-label="Point light color" />
-              <span id="lightColorHex" class="mono-num">#FF9D2E</span>
-            </div>
-          </div>
-          <label class="slider-row">
-            <span class="slider-label">Intensity <span id="valLightIntensity" class="mono-num">2.5</span></span>
-            <input id="sliderLightIntensity" type="range" min="0" max="8" step="0.1" value="2.5" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Distance <span id="valLightDistance" class="mono-num">24</span></span>
-            <input id="sliderLightDistance" type="range" min="0" max="60" step="1" value="24" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Decay <span id="valLightDecay" class="mono-num">1.8</span></span>
-            <input id="sliderLightDecay" type="range" min="0.2" max="4" step="0.1" value="1.8" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Emissive <span id="valLightEmissive" class="mono-num">1.25</span></span>
-            <input id="sliderLightEmissive" type="range" min="0" max="3" step="0.05" value="1.25" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Scene Sun <span id="valSunIntensity" class="mono-num">1.00</span></span>
-            <input id="sliderSunIntensity" type="range" min="0" max="1.5" step="0.05" value="1.0" />
-          </label>
-        </div>
-
-        <textarea id="lightExportJson" class="light-json-box" readonly rows="4" hidden aria-label="Portable lightConfig JSON"></textarea>
-      </section>
-
-      <section class="inspector-section">
+      <section id="rendererSection" class="inspector-section">
         <h2 class="section-title">Renderer</h2>
         <div class="control-row">
           <span class="control-label">Lighting</span>
@@ -206,8 +357,8 @@
           </div>
         </div>
         <div class="control-row">
-          <span class="control-label">Scale</span>
-          <div class="segmented-row segmented-compact" role="group" aria-label="Render scale">
+          <span class="control-label">Resolución</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Resolución de renderizado">
             <button type="button" class="seg-btn" data-res="1">1x</button>
             <button type="button" class="seg-btn" data-res="2">2x</button>
             <button type="button" class="seg-btn" data-res="3">3x</button>
@@ -220,6 +371,12 @@
             <button type="button" class="seg-btn" data-ground="off">Off</button>
           </div>
         </div>
+        <div class="custom-sliders">
+          <label class="slider-row">
+            <span class="slider-label">Scene Sun <span id="valSunIntensity" class="mono-num">1.00</span></span>
+            <input id="sliderSunIntensity" type="range" min="0" max="1.5" step="0.05" value="1.0" />
+          </label>
+        </div>
       </section>
 
       <section class="inspector-section inspector-footer">
@@ -229,7 +386,8 @@
           <span>Triangles <strong id="readoutTris" class="mono-num">0</strong></span>
         </div>
       </section>
-    </aside>
+      </aside>
+    </div>
 
     <div class="controls-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
 

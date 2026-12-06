@@ -1,7 +1,7 @@
 {
-  "name": "Voxel Engine",
-  "short_name": "Voxel Engine",
-  "description": "Abstracted WebGL2 voxel graphics engine and preset-preserving model loader",
+  "name": "Air Engine",
+  "short_name": "Air Engine",
+  "description": "Air Engine — WebGL2 voxel graphics engine, model viewer, and 3D editor by Richard Diez",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

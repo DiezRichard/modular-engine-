@@ -166,6 +166,7 @@ uniform vec3 uPointLightColors[MAX_POINT_LIGHTS];
 uniform vec3 uPointLightParams[MAX_POINT_LIGHTS];
 uniform vec3 uEmissive;
 uniform float uEmissiveIntensity;
+uniform float uGlowBoost;
 
 uniform float uDotStep;
 uniform float uDotRadius;
@@ -261,9 +262,16 @@ void main() {
   }
 
   float shadow = calculateShadow();
+  vec3 emissiveContrib = uEmissive * uEmissiveIntensity * vEmissive;
+  if (uGlowBoost > 0.0) {
+    float peak = max(max(emissiveContrib.r, emissiveContrib.g), emissiveContrib.b);
+    vec3 coreTint = mix(emissiveContrib, vec3(peak), clamp(uGlowBoost * 0.22, 0.0, 0.45));
+    emissiveContrib = mix(emissiveContrib, coreTint, clamp(vEmissive, 0.0, 1.0));
+    pointAccum *= (1.0 + uGlowBoost * 0.35);
+  }
   vec3 finalColor = dirAndAmbient * (1.0 - shadow) * vBaseColor.rgb
                   + pointAccum * vBaseColor.rgb
-                  + uEmissive * uEmissiveIntensity * vEmissive;
+                  + emissiveContrib;
   fragColor = vec4(finalColor, vBaseColor.a);
 }
 `;

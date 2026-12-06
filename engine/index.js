@@ -1,6 +1,7 @@
 /**
- * @module voxel-engine
- * Punto de entrada público del motor WebGL2 modular estilo Three.js.
+ * @module air-engine
+ * @author Richard Diez
+ * Punto de entrada público de Air Engine (motor WebGL2 modular estilo Three.js).
  */
 
 export {
@@ -45,6 +46,11 @@ export {
   uploadMeshToGPU,
   disposeMesh,
 } from './model-loader.js';
+
+export {
+  DRAFT_ID,
+  VoxelProjectDB,
+} from './project-db.js';
 
 export {
   centerMesh,

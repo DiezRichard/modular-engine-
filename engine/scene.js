@@ -213,12 +213,16 @@ export class PointLight extends Object3D {
       this.distance = colorOrOptions.distance ?? 0;
       /** @type {number} */
       this.decay = colorOrOptions.decay ?? 2.0;
+      /** @type {{ enabled: boolean, frequency: number, intensity: number }|null} */
+      this.glow = colorOrOptions.glow ? { ...colorOrOptions.glow } : null;
     } else {
       this.color = normalizeColorRGB(colorOrOptions);
       this.intensity = intensity;
       this.distance = distance;
       this.decay = decay;
+      this.glow = null;
     }
+    this._baseIntensity = this.intensity;
   }
 
   /**
@@ -721,10 +725,31 @@ export class Raycaster {
               this.ray.origin[1] + this.ray.direction[1] * t,
               this.ray.origin[2] + this.ray.direction[2] * t,
             ];
+            const localPoint = [
+              localOrig[0] + localDir[0] * t,
+              localOrig[1] + localDir[1] * t,
+              localOrig[2] + localDir[2] * t,
+            ];
+            const ux = verts[p1] - verts[p0];
+            const uy = verts[p1 + 1] - verts[p0 + 1];
+            const uz = verts[p1 + 2] - verts[p0 + 2];
+            const vx = verts[p2] - verts[p0];
+            const vy = verts[p2 + 1] - verts[p0 + 1];
+            const vz = verts[p2 + 2] - verts[p0 + 2];
+            let nx = uy * vz - uz * vy;
+            let ny = uz * vx - ux * vz;
+            let nz = ux * vy - uy * vx;
+            const nLen = Math.hypot(nx, ny, nz) || 1;
+            nx /= nLen;
+            ny /= nLen;
+            nz /= nLen;
+
             const voxelKey = vertexVoxels ? vertexVoxels[i0] || vertexVoxels[i1] || vertexVoxels[i2] || null : null;
             hits.push({
               distance: t,
               point,
+              localPoint,
+              faceNormal: [nx, ny, nz],
               mesh: node,
               voxelKey,
               faceIndex: Math.floor(i / 3),
