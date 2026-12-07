@@ -698,7 +698,7 @@
               <div data-i18n="es">
                 <h3>4. Usar como librería desde otros sitios (Cloudflare Pages / Estático)</h3>
                 <p>
-                  Como <code>engine/</code> usa ES Modules estándar del navegador, puedes subir este proyecto a <strong>Cloudflare Pages</strong> (u otro hosting estático) e importarlo directamente desde cualquier web externa mediante URL HTTPS, sin empaquetadores:
+                  Como <code>engine/</code> usa ES Modules estándar del navegador y el proyecto ya incluye <code>_headers</code> con CORS habilitado, puedes importar <strong>Air Engine</strong> directamente desde <code>https://airengine.pages.dev</code> en cualquier web externa mediante URL HTTPS, sin empaquetadores:
                 </p>
                 <div class="code-block-wrap">
                   <button type="button" class="copy-code-btn">Copiar</button>
@@ -709,10 +709,13 @@
   OrbitControls,
   VoxelModelLoader,
   MaterialType,
-} from 'https://tu-sitio.pages.dev/engine/index.js';</code></pre>
+} from 'https://airengine.pages.dev/engine/index.js';</code></pre>
                 </div>
                 <p>
-                  <strong>Requisito indispensable (CORS):</strong> Si otro dominio va a importar <code>engine/*.js</code> o hacer <code>fetch()</code> a los modelos <code>obj/*.json</code>, debes habilitar cabeceras CORS creando un archivo llamado <code>_headers</code> en la raíz que subas a Cloudflare Pages:
+                  <strong>Proyectos con Vite / Webpack / React:</strong> Los navegadores cargan URLs <code>https://...</code> nativamente con <code>&lt;script type="module"&gt;</code> o <code>importmap</code>. Si usas un bundler como Vite, cárgalo dinámicamente con <code>import(/* @vite-ignore */ 'https://airengine.pages.dev/engine/index.js')</code>.
+                </p>
+                <p>
+                  <strong>Cabeceras CORS (<code>_headers</code>):</strong> El archivo <code>_headers</code> en la raíz publicada permite las peticiones externas desde cualquier dominio:
                 </p>
                 <div class="code-block-wrap">
                   <button type="button" class="copy-code-btn">Copiar</button>
@@ -723,14 +726,14 @@
   Access-Control-Allow-Origin: *</code></pre>
                 </div>
                 <p>
-                  <strong>Nota sobre rutas JSON:</strong> Al cargar modelos desde otro dominio, pasa la URL completa (<code>https://tu-sitio.pages.dev/obj/tree.json</code>) a <code>loadJsonToProgram()</code>, o importa el objeto JSON exportado del editor usando <code>loader.loadJsonData(miJson)</code>.
+                  <strong>Nota sobre rutas JSON:</strong> Al cargar modelos desde otro dominio, pasa la URL completa (<code>https://airengine.pages.dev/obj/tree.json</code>) a <code>loadJsonToProgram()</code>, o importa un objeto JSON exportado del editor usando <code>loader.loadJsonData(miJson)</code>.
                 </p>
               </div>
 
               <div data-i18n="en">
                 <h3>4. Using as an External Library (Cloudflare Pages / Static Hosting)</h3>
                 <p>
-                  Because <code>engine/</code> uses standard browser ES Modules, you can deploy this project to <strong>Cloudflare Pages</strong> (or any static host) and import it directly from external websites or apps via HTTPS without a build step:
+                  Because <code>engine/</code> uses standard browser ES Modules and the root already ships <code>_headers</code> with CORS enabled, you can import <strong>Air Engine</strong> directly from <code>https://airengine.pages.dev</code> in any external site via HTTPS without a build step:
                 </p>
                 <div class="code-block-wrap">
                   <button type="button" class="copy-code-btn">Copy</button>
@@ -741,10 +744,13 @@
   OrbitControls,
   VoxelModelLoader,
   MaterialType,
-} from 'https://your-site.pages.dev/engine/index.js';</code></pre>
+} from 'https://airengine.pages.dev/engine/index.js';</code></pre>
                 </div>
                 <p>
-                  <strong>Required CORS setup:</strong> When another origin imports <code>engine/*.js</code> or fetches <code>obj/*.json</code>, enable CORS headers by keeping a root <code>_headers</code> file on Cloudflare Pages:
+                  <strong>Vite / Webpack / React projects:</strong> Browsers load <code>https://...</code> URLs natively via <code>&lt;script type="module"&gt;</code> or an <code>importmap</code>. If your project uses a bundler like Vite, load it dynamically with <code>import(/* @vite-ignore */ 'https://airengine.pages.dev/engine/index.js')</code>.
+                </p>
+                <p>
+                  <strong>CORS headers (<code>_headers</code>):</strong> The root <code>_headers</code> file enables cross-origin imports and fetches from any domain:
                 </p>
                 <div class="code-block-wrap">
                   <button type="button" class="copy-code-btn">Copy</button>
@@ -755,7 +761,7 @@
   Access-Control-Allow-Origin: *</code></pre>
                 </div>
                 <p>
-                  <strong>JSON URLs note:</strong> When loading models from another domain, pass the full URL (<code>https://your-site.pages.dev/obj/tree.json</code>) to <code>loadJsonToProgram()</code>, or pass an exported JSON object directly to <code>loader.loadJsonData(myJson)</code>.
+                  <strong>JSON URLs note:</strong> When loading models from another domain, pass the full URL (<code>https://airengine.pages.dev/obj/tree.json</code>) to <code>loadJsonToProgram()</code>, or pass an exported JSON object directly to <code>loader.loadJsonData(myJson)</code>.
                 </p>
               </div>
             </section>
