@@ -114,4 +114,16 @@ export const MODEL_PRESETS = Object.freeze([
     quality: 'Med',
     rotation: { x: 0, y: 0, z: 0 },
   },
+  {
+    id: 'espada',
+    label: 'Espada',
+    category: 'Weapons',
+    path: 'obj/espada.json',
+    geometryIndex: 4,
+    roundType: RoundType.Edges,
+    material: MaterialType.Metal,
+    scale: 1,
+    rotation: { x: 0, y: 0, z: 0 },
+    animationSpeed: 120,
+  },
 ]);
