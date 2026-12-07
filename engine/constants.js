@@ -114,16 +114,4 @@ export const MODEL_PRESETS = Object.freeze([
     quality: 'Med',
     rotation: { x: 0, y: 0, z: 0 },
   },
-  {
-    id: 'roses',
-    label: 'Roses',
-    category: 'Props & Flora',
-    path: 'obj/roses.json',
-    geometryIndex: 0,
-    rawPreset: true,
-    roundType: RoundType.Edges,
-    material: MaterialType.Plastic,
-    scale: 0.4,
-    rotation: { x: 0, y: 0, z: 0 },
-  },
 ]);
