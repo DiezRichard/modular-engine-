@@ -226,4 +226,4 @@ if (hits[0]?.voxelKey) {
   - `metal`: `{ ambientStrength: 0.7, diffuseStrength: 0.7, specularStrength: 0.5, shininess: 7 }`
   - `plastic`: `{ ambientStrength: 0.5, diffuseStrength: 0.5, specularStrength: 0.5, shininess: 1 }`
   - `matte`: `{ ambientStrength: 0.6, diffuseStrength: 0.6, specularStrength: 0.0, shininess: 1 }`
-- **`MODEL_PRESETS`**: Catálogo completo de los 21 modelos (`obj/*.json` + procedurales) con su `geometryIndex`, `roundType`, `material`, `scale`, `quality` y `rotation` originales.
+- **`MODEL_PRESETS`**: Catálogo de los 3 modelos de ejemplo (`bomberAnim`, `tree`, `roses` en `obj/*.json`) con su `geometryIndex`, `roundType`, `material`, `scale`, `quality` y `rotation` originales.

@@ -29,6 +29,7 @@ export function createBlankLayer(gridSize) {
 export function createEmptyProject({
   id = `proj_${Date.now()}`,
   name = 'New Voxel Model',
+  tag = '',
   gridSize = 24,
   starterCube = true,
 } = {}) {
@@ -43,6 +44,7 @@ export function createEmptyProject({
   return {
     id,
     name,
+    tag: String(tag || '').trim(),
     gridSize: gSize,
     colorList: ['#38bdf8', '#f59e0b', '#ef4444', '#22c55e', '#f8fafc', '#475569'],
     sprites: [[layer]],
@@ -169,6 +171,7 @@ export function normalizeUnifiedProject(rawJson, fallbackPreset = null) {
   return {
     id: src.id || (fallbackPreset ? `${fallbackPreset.id}_edit` : `model_${Date.now()}`),
     name: src.name || (fallbackPreset ? `${fallbackPreset.label} (Copy)` : src.id || 'Voxel Project'),
+    tag: typeof src.tag === 'string' ? src.tag.trim() : typeof src.category === 'string' ? src.category.trim() : '',
     gridSize: gSize,
     colorList,
     sprites,

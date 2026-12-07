@@ -108,14 +108,16 @@ export class VoxelProjectDB {
       }
     }
 
+    const tag = String(projectRecord.tag ?? json.tag ?? '').trim();
     const record = {
       id: projectRecord.id || `proj_${now}`,
       name: String(projectRecord.name || json.id || 'Untitled Project').trim() || 'Untitled Project',
+      tag,
       isDraft: Boolean(projectRecord.isDraft),
       sourceId: projectRecord.sourceId || null,
       createdAt: projectRecord.createdAt || now,
       updatedAt: now,
-      gridSize: Number(json.gridSize) || 12,
+      gridSize: Number(json.gridSize) || 24,
       frameCount: sprites.length,
       voxelCount,
       json,

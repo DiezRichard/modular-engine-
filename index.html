@@ -119,6 +119,19 @@
           placeholder="Project name"
           aria-label="Project name"
         />
+        <div class="project-tag-row">
+          <label class="control-label" for="projectTagInput">Tag</label>
+          <input
+            id="projectTagInput"
+            type="text"
+            class="text-input text-input-compact"
+            list="projectTagSuggestions"
+            value=""
+            placeholder="Optional tag (e.g. Props)"
+            aria-label="Project tag"
+          />
+          <datalist id="projectTagSuggestions"></datalist>
+        </div>
         <div class="segmented-row editor-project-actions">
           <button id="newProjectBtn" type="button" class="seg-btn">New</button>
           <button id="saveProjectBtn" type="button" class="seg-btn is-active">Save</button>
@@ -546,7 +559,7 @@
                 <ul class="manual-list">
                   <li><strong>Model y Camera (Viewer)</strong>: Selector de modelos integrados o guardados en IndexedDB, lectura de <code>Preset Scale</code>, botón <code>Edit Copy / Edit Project</code> para abrir una copia en el Editor, y controles de cámara <code>Auto-Orbit</code> y <code>Reset View</code>. Si el modelo tiene animación, aparece <strong>Sprite Frames</strong> (<code>Play/Pause</code> y <code>Next Frame</code>).</li>
                   <li><strong>Animation Frames (Editor)</strong>: Muestra chips por cada frame (<code>1, 2...</code>), botones <code>+ Blank</code> (frame vacío), <code>Duplicate</code> (clona el frame y sus luces), <code>Delete</code>, <code>Play/Pause</code> y deslizador <code>Speed (ms)</code> (40–500 ms).</li>
-                  <li><strong>Project (IndexedDB)</strong>: Campo de nombre, <code>New</code> (proyecto vacío de 24×24), <code>Save</code> (guarda en IndexedDB y limpia el borrador), <code>Import</code> (carga un <code>.json</code>), <code>Export</code> (descarga el JSON unificado completo) y lista de proyectos locales con <code>Open</code> / <code>Del</code>.</li>
+                  <li><strong>Project (IndexedDB)</strong>: Campo de nombre, etiqueta opcional (<code>Tag</code>, que agrupa el modelo por categoría en la lista del visor), <code>New</code> (proyecto vacío de 24×24), <code>Save</code> (guarda en IndexedDB y limpia el borrador), <code>Import</code> (carga un <code>.json</code>), <code>Export</code> (descarga el JSON unificado completo) y lista de proyectos locales con <code>Open</code> / <code>Del</code>.</li>
                   <li><strong>Editor Tools</strong>: <code>Reset View</code>, <code>Undo</code>, <code>Redo</code> y las 5 herramientas sobre el lienzo:
                     <code>+ Cube</code> agrega un vóxel sobre la grilla del suelo o pegado a la cara tocada;
                     <code>Paint</code> repinta un vóxel existente con el color activo;
@@ -569,7 +582,7 @@
                 <ul class="manual-list">
                   <li><strong>Model &amp; Camera (Viewer)</strong>: Dropdown for built-in presets and IndexedDB models, <code>Preset Scale</code> readout, <code>Edit Copy / Edit Project</code> button to open an editable copy, and <code>Auto-Orbit</code> / <code>Reset View</code> camera toggles. Multi-frame models also show <strong>Sprite Frames</strong> (<code>Play/Pause</code> and <code>Next Frame</code>).</li>
                   <li><strong>Animation Frames (Editor)</strong>: Frame selector chips (<code>1, 2...</code>), <code>+ Blank</code> (add empty frame), <code>Duplicate</code> (clones active frame and its lights), <code>Delete</code>, <code>Play/Pause</code>, and <code>Speed (ms)</code> slider (40–500 ms).</li>
-                  <li><strong>Project (IndexedDB)</strong>: Project name field, <code>New</code> (blank 24×24 model), <code>Save</code> (stores permanently in IndexedDB and clears draft), <code>Import</code> (load <code>.json</code>), <code>Export</code> (download unified JSON), and saved projects list with <code>Open</code> / <code>Del</code>.</li>
+                  <li><strong>Project (IndexedDB)</strong>: Project name field, optional <code>Tag</code> field (groups saved models by category in the Viewer dropdown), <code>New</code> (blank 24×24 model), <code>Save</code> (stores permanently in IndexedDB and clears draft), <code>Import</code> (load <code>.json</code>), <code>Export</code> (download unified JSON), and saved projects list with <code>Open</code> / <code>Del</code>.</li>
                   <li><strong>Editor Tools</strong>: <code>Reset View</code>, <code>Undo</code>, <code>Redo</code>, plus the 5 canvas tools:
                     <code>+ Cube</code> places a voxel on the floor grid or adjacent to the clicked face;
                     <code>Paint</code> recolors an existing voxel with the active swatch;
@@ -1091,7 +1104,7 @@ scene.add(light);</code></pre>
                 <ul class="manual-list">
                   <li><strong><code>MaterialType</code> / <code>MATERIAL_PRESETS</code></strong>: <code>metal</code>, <code>plastic</code>, <code>matte</code>.</li>
                   <li><strong><code>GEOMETRY_PRESETS</code> (<code>1..5</code>) y <code>RAW_VOXEL_PRESET</code></strong>: Presets geométricos conservados (<code>subdivisions</code>, <code>roundingFactor</code>, <code>cellSpacingFactor</code>, <code>bulgeAmount</code>).</li>
-                  <li><strong><code>MODEL_PRESETS</code></strong>: Catálogo de los 21 modelos integrados (<code>obj/*.json</code> y procedurales).</li>
+                  <li><strong><code>MODEL_PRESETS</code></strong>: Catálogo de los 3 modelos de ejemplo integrados (<code>bomberAnim</code>, <code>tree</code> y <code>roses</code> en <code>obj/*.json</code>).</li>
                   <li><strong><code>VoxelProjectDB</code></strong>: Almacenamiento local en navegador vía IndexedDB: <code>list({ includeDraft })</code>, <code>get(id)</code>, <code>save(record)</code>, <code>saveDraft(json)</code>, <code>getDraft()</code>, <code>clearDraft()</code>, <code>remove(id)</code>.</li>
                   <li><strong>Utilidades matemáticas</strong>: <code>getMeshesBounds(meshes)</code>, <code>centerMesh(mesh)</code>, <code>centerMeshOnGround(mesh)</code>, <code>precalcularNormal(mesh)</code>, <code>RADIAN</code>.</li>
                 </ul>
@@ -1102,7 +1115,7 @@ scene.add(light);</code></pre>
                 <ul class="manual-list">
                   <li><strong><code>MaterialType</code> / <code>MATERIAL_PRESETS</code></strong>: <code>metal</code>, <code>plastic</code>, <code>matte</code>.</li>
                   <li><strong><code>GEOMETRY_PRESETS</code> (<code>1..5</code>) &amp; <code>RAW_VOXEL_PRESET</code></strong>: Preserved geometry presets (<code>subdivisions</code>, <code>roundingFactor</code>, <code>cellSpacingFactor</code>, <code>bulgeAmount</code>).</li>
-                  <li><strong><code>MODEL_PRESETS</code></strong>: Catalog of the 21 built-in models (<code>obj/*.json</code> and procedural meshes).</li>
+                  <li><strong><code>MODEL_PRESETS</code></strong>: Catalog of the 3 built-in example models (<code>bomberAnim</code>, <code>tree</code>, and <code>roses</code> in <code>obj/*.json</code>).</li>
                   <li><strong><code>VoxelProjectDB</code></strong>: Browser local storage via IndexedDB: <code>list({ includeDraft })</code>, <code>get(id)</code>, <code>save(record)</code>, <code>saveDraft(json)</code>, <code>getDraft()</code>, <code>clearDraft()</code>, <code>remove(id)</code>.</li>
                   <li><strong>Math utilities</strong>: <code>getMeshesBounds(meshes)</code>, <code>centerMesh(mesh)</code>, <code>centerMeshOnGround(mesh)</code>, <code>precalcularNormal(mesh)</code>, <code>RADIAN</code>.</li>
                 </ul>

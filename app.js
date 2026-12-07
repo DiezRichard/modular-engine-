@@ -71,6 +71,8 @@ const editorMaterialSection = document.getElementById('editorMaterialSection');
 const editorLightsSection = document.getElementById('editorLightsSection');
 
 const projectNameInput = document.getElementById('projectNameInput');
+const projectTagInput = document.getElementById('projectTagInput');
+const projectTagSuggestions = document.getElementById('projectTagSuggestions');
 const savedProjectsCount = document.getElementById('savedProjectsCount');
 const savedProjectsList = document.getElementById('savedProjectsList');
 const newProjectBtn = document.getElementById('newProjectBtn');
@@ -208,6 +210,8 @@ const state = {
   showBuildGrid: true,
   editorAnimPlaying: false,
   editorDirty: false,
+  editorSourcePresetId: null,
+  viewerSelectionExplicit: false,
   activeDbRecord: null,
   editorProject: createEmptyProject(),
   savedProjects: [],
@@ -280,24 +284,39 @@ function findSavedProjectRecord(dbId) {
 
 function populateModelSelector() {
   const groups = new Map();
-  for (const preset of MODEL_PRESETS) {
-    if (!groups.has(preset.category)) {
-      groups.set(preset.category, []);
+  const untaggedDb = [];
+
+  for (const rec of state.savedProjects) {
+    const tag = String(rec.tag ?? rec.json?.tag ?? '').trim();
+    const label = rec.isDraft
+      ? `${rec.name} (Autosave)`
+      : `${rec.name} (${rec.gridSize}×${rec.gridSize})`;
+    const item = { value: `db:${rec.id}`, label };
+    if (tag && !rec.isDraft) {
+      if (!groups.has(tag)) groups.set(tag, []);
+      groups.get(tag).push(item);
+    } else {
+      untaggedDb.push(item);
     }
-    groups.get(preset.category).push(preset);
+  }
+
+  for (const preset of MODEL_PRESETS) {
+    const cat = String(preset.category || 'Models').trim();
+    if (!groups.has(cat)) {
+      groups.set(cat, []);
+    }
+    groups.get(cat).push({ value: preset.id, label: preset.label });
   }
 
   modelSelect.innerHTML = '';
 
-  if (state.savedProjects.length > 0) {
+  if (untaggedDb.length > 0) {
     const dbGroup = document.createElement('optgroup');
     dbGroup.label = 'Saved Projects (IndexedDB)';
-    for (const rec of state.savedProjects) {
+    for (const item of untaggedDb) {
       const opt = document.createElement('option');
-      opt.value = `db:${rec.id}`;
-      opt.textContent = rec.isDraft
-        ? `${rec.name} (Autosave)`
-        : `${rec.name} (${rec.gridSize}×${rec.gridSize})`;
+      opt.value = item.value;
+      opt.textContent = item.label;
       dbGroup.appendChild(opt);
     }
     modelSelect.appendChild(dbGroup);
@@ -308,7 +327,7 @@ function populateModelSelector() {
     optgroup.label = category;
     for (const item of items) {
       const opt = document.createElement('option');
-      opt.value = item.id;
+      opt.value = item.value;
       opt.textContent = item.label;
       optgroup.appendChild(opt);
     }
@@ -561,7 +580,9 @@ function updateSavedProjectsUI() {
 
     const metaEl = document.createElement('div');
     metaEl.className = 'saved-project-meta mono-num';
-    metaEl.textContent = `${rec.gridSize}×${rec.gridSize} · ${rec.frameCount}f · ${rec.voxelCount} cubes`;
+    const tag = String(rec.tag ?? rec.json?.tag ?? '').trim();
+    const tagPrefix = tag ? `${tag} · ` : '';
+    metaEl.textContent = `${tagPrefix}${rec.gridSize}×${rec.gridSize} · ${rec.frameCount}f · ${rec.voxelCount} cubes`;
 
     info.appendChild(nameEl);
     info.appendChild(metaEl);
@@ -589,6 +610,26 @@ function updateSavedProjectsUI() {
   }
 }
 
+function updateTagSuggestions() {
+  const tags = new Set();
+  for (const preset of MODEL_PRESETS) {
+    if (preset.category) tags.add(preset.category);
+  }
+  for (const rec of state.savedProjects) {
+    const t = String(rec.tag ?? rec.json?.tag ?? '').trim();
+    if (t) tags.add(t);
+  }
+  for (const fallback of ['Props', 'Objects', 'Architecture', 'Vehicles']) {
+    tags.add(fallback);
+  }
+  projectTagSuggestions.innerHTML = '';
+  for (const tag of tags) {
+    const opt = document.createElement('option');
+    opt.value = tag;
+    projectTagSuggestions.appendChild(opt);
+  }
+}
+
 function updateEditorUI() {
   const proj = state.editorProject;
   const isEditor = state.appMode === 'editor';
@@ -612,6 +653,8 @@ function updateEditorUI() {
   if (!isEditor) return;
 
   projectNameInput.value = proj.name || proj.id;
+  projectTagInput.value = proj.tag || '';
+  updateTagSuggestions();
   undoBtn.disabled = !editHistory.canUndo();
   redoBtn.disabled = !editHistory.canRedo();
 
@@ -1094,6 +1137,7 @@ async function saveAutosaveDraftNow() {
   if (state.appMode === 'editor') {
     state.editorProject.name =
       projectNameInput.value.trim() || state.editorProject.name || 'Untitled Project';
+    state.editorProject.tag = projectTagInput.value.trim();
   }
   const payload = buildExportableUnifiedJson(state.editorProject);
   const draft = await projectDB.saveDraft(payload);
@@ -1143,6 +1187,7 @@ async function openSavedProject(id) {
     name: rec.name,
   });
   state.editorDirty = Boolean(rec.isDraft);
+  state.editorSourcePresetId = null;
   state.appMode = 'editor';
   state.animIndex = 0;
   state.editorAnimPlaying = false;
@@ -1177,15 +1222,18 @@ async function saveCurrentProjectToDB() {
   }
   state.editorProject.name =
     projectNameInput.value.trim() || state.editorProject.name || 'Untitled Project';
+  state.editorProject.tag = projectTagInput.value.trim();
   const payload = buildExportableUnifiedJson(state.editorProject);
   const saved = await projectDB.save({
     id: state.editorProject.id,
     name: state.editorProject.name,
+    tag: state.editorProject.tag,
     isDraft: false,
     json: payload,
   });
   state.editorProject.id = saved.id;
   state.editorDirty = false;
+  state.editorSourcePresetId = null;
   await projectDB.clearDraft();
   if (state.presetId === `db:${DRAFT_ID}`) {
     state.presetId = `db:${saved.id}`;
@@ -1204,6 +1252,7 @@ function buildExportableUnifiedJson(project) {
   const out = {
     id: project.id,
     name: project.name,
+    ...(project.tag ? { tag: project.tag } : {}),
     gridSize: project.gridSize,
     colorList: [...project.colorList],
     sprites: structuredClone(project.sprites),
@@ -1238,7 +1287,7 @@ function exportCurrentProjectJson() {
   URL.revokeObjectURL(url);
 }
 
-async function cloneCurrentPresetToEditor() {
+async function cloneCurrentPresetToEditor({ markDirty = true } = {}) {
   if (isDbPresetId(state.presetId)) {
     const dbId = getDbIdFromPresetId(state.presetId);
     const rec = findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null);
@@ -1262,7 +1311,8 @@ async function cloneCurrentPresetToEditor() {
       };
       cloned.lightConfig = structuredClone(state.lightConfig);
       state.editorProject = cloned;
-      state.editorDirty = Boolean(rec.isDraft);
+      state.editorDirty = Boolean(rec.isDraft || markDirty);
+      state.editorSourcePresetId = null;
       editHistory.clear();
       state.appMode = 'editor';
       state.animIndex = 0;
@@ -1283,7 +1333,8 @@ async function cloneCurrentPresetToEditor() {
     if (!rawJson) return;
     const cloned = normalizeUnifiedProject(rawJson, preset);
     cloned.id = `${preset.id}_${Date.now()}`;
-    cloned.name = `${preset.label} (Edited)`;
+    cloned.name = markDirty ? `${preset.label} (Edited)` : preset.label;
+    cloned.tag = cloned.tag || preset.category || '';
 
     // Preserve active viewer tweaks (geometry, material, lights)
     const snap = loader.getPresetSnapshot();
@@ -1309,11 +1360,15 @@ async function cloneCurrentPresetToEditor() {
   state.appMode = 'editor';
   state.animIndex = 0;
   state.editorAnimPlaying = false;
+  state.editorDirty = false;
+  state.editorSourcePresetId = preset.id;
   state.autoRotate = false;
   controls.autoRotate = false;
   syncInspectorFromUnifiedProject(state.editorProject);
   rebuildEditorModel({ frameCamera: true, fastBuild: false });
-  markEditorDirty();
+  if (markDirty) {
+    markEditorDirty();
+  }
 }
 
 async function enterEditorMode() {
@@ -1323,15 +1378,27 @@ async function enterEditorMode() {
     if (rec && rec.json) {
       const targetId = rec.isDraft ? rec.sourceId || rec.json.id || state.editorProject.id : rec.id;
       const shouldLoadFromDb =
-        !state.editorDirty &&
-        (!rec.isDraft ? state.editorProject.id !== targetId : false);
+        state.viewerSelectionExplicit ||
+        (!state.editorDirty && (!rec.isDraft ? state.editorProject.id !== targetId : false));
       if (shouldLoadFromDb) {
+        state.viewerSelectionExplicit = false;
         await openSavedProject(rec.id);
         return;
       }
     }
+  } else {
+    const shouldLoadExample =
+      state.viewerSelectionExplicit ||
+      !state.editorDirty ||
+      (state.editorSourcePresetId && state.editorSourcePresetId !== state.presetId);
+    if (shouldLoadExample) {
+      state.viewerSelectionExplicit = false;
+      await cloneCurrentPresetToEditor({ markDirty: false });
+      return;
+    }
   }
 
+  state.viewerSelectionExplicit = false;
   state.appMode = 'editor';
   state.autoRotate = false;
   controls.autoRotate = false;
@@ -1342,6 +1409,20 @@ async function enterEditorMode() {
 async function enterViewerMode() {
   state.editorProject.name =
     projectNameInput.value.trim() || state.editorProject.name || 'Untitled Project';
+  state.editorProject.tag = projectTagInput.value.trim();
+
+  if (!state.editorDirty && state.editorSourcePresetId) {
+    state.appMode = 'viewer';
+    state.editorAnimPlaying = false;
+    state.pickMode = false;
+    canvas.classList.toggle('is-picking', false);
+    state.presetId = state.editorSourcePresetId;
+    state.viewerSelectionExplicit = false;
+    applyPresetSettingsToState(getPresetById(state.presetId));
+    populateModelSelector();
+    await loadActiveModel({ frameCamera: true });
+    return;
+  }
 
   const hasSavedMatch = state.savedProjects.some(
     (p) => !p.isDraft && p.id === state.editorProject.id
@@ -1361,6 +1442,7 @@ async function enterViewerMode() {
   state.pickMode = false;
   canvas.classList.toggle('is-picking', false);
   state.presetId = `db:${targetDbId}`;
+  state.viewerSelectionExplicit = false;
 
   const rec =
     findSavedProjectRecord(targetDbId) || (projectDB ? await projectDB.get(targetDbId) : null);
@@ -1564,6 +1646,7 @@ function bindUIEvents() {
 
   modelSelect.addEventListener('change', async () => {
     state.presetId = modelSelect.value;
+    state.viewerSelectionExplicit = true;
     state.lightConfig.voxels = [];
     if (isDbPresetId(state.presetId)) {
       const dbId = getDbIdFromPresetId(state.presetId);
@@ -1586,6 +1669,11 @@ function bindUIEvents() {
     markEditorDirty();
   });
 
+  projectTagInput.addEventListener('input', () => {
+    state.editorProject.tag = projectTagInput.value.trim();
+    markEditorDirty();
+  });
+
   newProjectBtn.addEventListener('click', () => {
     editHistory.clear();
     const savedOnlyCount = state.savedProjects.filter((p) => !p.isDraft).length;
@@ -1594,6 +1682,7 @@ function bindUIEvents() {
       gridSize: state.editorProject.gridSize || 24,
     });
     state.editorDirty = false;
+    state.editorSourcePresetId = null;
     state.animIndex = 0;
     state.editorAnimPlaying = false;
     syncInspectorFromUnifiedProject(state.editorProject);
@@ -1623,6 +1712,7 @@ function bindUIEvents() {
       state.editorProject = normalizeUnifiedProject(parsed);
       state.editorProject.id = parsed.id || `import_${Date.now()}`;
       state.editorProject.name = parsed.name || file.name.replace(/\.json$/i, '');
+      state.editorSourcePresetId = null;
       state.appMode = 'editor';
       state.animIndex = 0;
       state.editorAnimPlaying = false;
