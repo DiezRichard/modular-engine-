@@ -18,6 +18,7 @@ import {
   VoxelRenderer,
   createMeshData,
   disposeMesh,
+  exportMeshesToGLB,
   getMeshesBounds,
   precalcularNormal,
   uploadMeshToGPU,
@@ -52,7 +53,17 @@ const manualNavLinks = Array.from(document.querySelectorAll('.manual-nav-link'))
 const manualLangButtons = Array.from(document.querySelectorAll('[data-manual-lang]'));
 const copyCodeButtons = Array.from(document.querySelectorAll('.copy-code-btn'));
 const modelSelect = document.getElementById('modelSelect');
+const viewerExportBtn = document.getElementById('viewerExportBtn');
 const cloneToEditorBtn = document.getElementById('cloneToEditorBtn');
+const exportModal = document.getElementById('exportModal');
+const closeExportBtn = document.getElementById('closeExportBtn');
+const cancelExportBtn = document.getElementById('cancelExportBtn');
+const confirmExportBtn = document.getElementById('confirmExportBtn');
+const exportModelSubtitle = document.getElementById('exportModelSubtitle');
+const exportGlbFramesRow = document.getElementById('exportGlbFramesRow');
+const exportStatusNote = document.getElementById('exportStatusNote');
+const exportFormatCards = Array.from(document.querySelectorAll('[data-export-format]'));
+const exportFramesButtons = Array.from(document.querySelectorAll('[data-export-frames]'));
 const autoRotateBtn = document.getElementById('autoRotateBtn');
 const resetViewBtn = document.getElementById('resetViewBtn');
 const editorResetViewBtn = document.getElementById('editorResetViewBtn');
@@ -1297,24 +1308,178 @@ function buildExportableUnifiedJson(project) {
   return out;
 }
 
+function triggerBlobDownload(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function toSafeFileSlug(name, fallback = 'voxel_model') {
+  const raw = String(name || fallback).trim() || fallback;
+  const slug = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  return slug || fallback;
+}
+
+async function getActiveViewerExportJson() {
+  if (isDbPresetId(state.presetId)) {
+    const dbId = getDbIdFromPresetId(state.presetId);
+    const rec = findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null);
+    if (rec && rec.json) {
+      const proj = normalizeUnifiedProject({ ...rec.json, id: rec.id, name: rec.name });
+      const snap = loader.getPresetSnapshot();
+      proj.geometry = {
+        preset: state.geometryMode,
+        roundType: state.roundType,
+        subdivisions: snap.subdivisions,
+        roundingFactor: snap.roundingFactor,
+        bulgeAmount: snap.bulgeAmount,
+        cellSpacingFactor: snap.cellSpacingFactor,
+      };
+      proj.material = { preset: state.material, ...getEffectiveMaterialProps() };
+      proj.lightConfig = structuredClone(state.lightConfig);
+      return buildExportableUnifiedJson(proj);
+    }
+  }
+
+  const preset = getPresetById(state.presetId);
+  if (preset && !preset.procedural) {
+    const rawJson = await loader.parseJsonFile(preset.path);
+    if (rawJson) {
+      const proj = normalizeUnifiedProject(rawJson, preset);
+      const snap = loader.getPresetSnapshot();
+      proj.geometry = {
+        preset: state.geometryMode,
+        roundType: state.roundType,
+        subdivisions: snap.subdivisions,
+        roundingFactor: snap.roundingFactor,
+        bulgeAmount: snap.bulgeAmount,
+        cellSpacingFactor: snap.cellSpacingFactor,
+      };
+      proj.material = { preset: state.material, ...getEffectiveMaterialProps() };
+      if (state.lightConfig.voxels.length > 0) {
+        proj.lightConfig = structuredClone(state.lightConfig);
+      }
+      return buildExportableUnifiedJson(proj);
+    }
+  }
+  return null;
+}
+
+function getActiveModelDisplayName() {
+  if (state.appMode === 'editor') {
+    return projectNameInput.value.trim() || state.editorProject.name || 'voxel_model';
+  }
+  if (isDbPresetId(state.presetId) && state.activeDbRecord) {
+    return state.activeDbRecord.name || 'voxel_model';
+  }
+  return getPresetById(state.presetId)?.label || 'voxel_model';
+}
+
 function exportCurrentProjectJson() {
   state.editorProject.name = projectNameInput.value.trim() || state.editorProject.name || 'voxel_model';
   const payload = buildExportableUnifiedJson(state.editorProject);
   const jsonText = JSON.stringify(payload, null, 2);
   const blob = new Blob([jsonText], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
+  const safeFileName = toSafeFileSlug(state.editorProject.name || state.editorProject.id, 'voxel_model');
+  triggerBlobDownload(blob, `${safeFileName}.json`);
+}
 
-  const safeFileName = (state.editorProject.name || state.editorProject.id || 'voxel_model')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '_');
+function exportActiveModelGlb(frameMode = 'all') {
+  if (state.appMode === 'editor' && refineCullingTimer) {
+    window.clearTimeout(refineCullingTimer);
+    refineCullingTimer = null;
+    rebuildEditorModel({ frameCamera: false, fastBuild: false });
+  }
+  const modelName = getActiveModelDisplayName();
+  const animationSpeed =
+    state.appMode === 'editor'
+      ? state.editorProject.animationSpeed || 120
+      : isDbPresetId(state.presetId)
+        ? state.activeDbRecord?.json?.animationSpeed || 120
+        : getPresetById(state.presetId)?.animationSpeed || 120;
 
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeFileName}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  const glbBytes = exportMeshesToGLB(modelMeshes, {
+    name: modelName,
+    animationSpeed,
+    materialPreset: state.material,
+    materialProps: getEffectiveMaterialProps(),
+    lightConfig: getActiveLightConfig(),
+    frameMode,
+    activeFrameIndex: state.animIndex,
+  });
+  const blob = new Blob([glbBytes], { type: 'model/gltf-binary' });
+  triggerBlobDownload(blob, `${toSafeFileSlug(modelName, 'voxel_model')}.glb`);
+}
+
+const exportDialogState = {
+  format: 'glb',
+  frames: 'all',
+  canGlb: true,
+  canJson: true,
+};
+
+function syncExportModalUI() {
+  const hasMultiFrames = modelMeshes.length > 1;
+  const glbBtn = exportFormatCards.find((b) => b.dataset.exportFormat === 'glb');
+  const jsonBtn = exportFormatCards.find((b) => b.dataset.exportFormat === 'json');
+
+  if (glbBtn) glbBtn.disabled = !exportDialogState.canGlb;
+  if (jsonBtn) jsonBtn.disabled = !exportDialogState.canJson;
+
+  if (exportDialogState.format === 'glb' && !exportDialogState.canGlb && exportDialogState.canJson) {
+    exportDialogState.format = 'json';
+  } else if (exportDialogState.format === 'json' && !exportDialogState.canJson && exportDialogState.canGlb) {
+    exportDialogState.format = 'glb';
+  }
+
+  exportFormatCards.forEach((btn) => {
+    const active = btn.dataset.exportFormat === exportDialogState.format;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+
+  exportFramesButtons.forEach((btn) => {
+    const active = btn.dataset.exportFrames === exportDialogState.frames;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  exportGlbFramesRow.hidden = !(exportDialogState.format === 'glb' && hasMultiFrames);
+
+  let note = '';
+  if (exportDialogState.format === 'glb' && !exportDialogState.canGlb) {
+    note = 'Add at least one voxel before exporting as GLB.';
+  } else if (exportDialogState.format === 'json' && !exportDialogState.canJson) {
+    note = 'Procedural meshes can only be exported as GLB.';
+  }
+  exportStatusNote.textContent = note;
+  exportStatusNote.hidden = !note;
+
+  const canConfirm =
+    (exportDialogState.format === 'glb' && exportDialogState.canGlb) ||
+    (exportDialogState.format === 'json' && exportDialogState.canJson);
+  confirmExportBtn.disabled = !canConfirm;
+  confirmExportBtn.textContent = exportDialogState.format === 'glb' ? 'Download .GLB' : 'Download .JSON';
+}
+
+function openExportModal() {
+  exportDialogState.canGlb = modelMeshes.some((m) => m && m.vertexCount > 0);
+  const preset = getPresetById(state.presetId);
+  exportDialogState.canJson =
+    state.appMode === 'editor' || isDbPresetId(state.presetId) || Boolean(preset && !preset.procedural);
+  exportModelSubtitle.textContent = getActiveModelDisplayName();
+  syncExportModalUI();
+  exportModal.hidden = false;
+  confirmExportBtn.focus();
+}
+
+function closeExportModal() {
+  exportModal.hidden = true;
 }
 
 async function cloneCurrentPresetToEditor({ markDirty = true } = {}) {
@@ -1726,7 +1891,57 @@ function bindUIEvents() {
   });
 
   exportJsonBtn.addEventListener('click', () => {
-    exportCurrentProjectJson();
+    openExportModal();
+  });
+
+  if (viewerExportBtn) {
+    viewerExportBtn.addEventListener('click', () => {
+      openExportModal();
+    });
+  }
+
+  closeExportBtn.addEventListener('click', closeExportModal);
+  cancelExportBtn.addEventListener('click', closeExportModal);
+  exportModal.addEventListener('click', (e) => {
+    if (e.target === exportModal) closeExportModal();
+  });
+
+  exportFormatCards.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      exportDialogState.format = btn.dataset.exportFormat === 'json' ? 'json' : 'glb';
+      syncExportModalUI();
+    });
+  });
+
+  exportFramesButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      exportDialogState.frames = btn.dataset.exportFrames === 'active' ? 'active' : 'all';
+      syncExportModalUI();
+    });
+  });
+
+  confirmExportBtn.addEventListener('click', async () => {
+    if (exportDialogState.format === 'glb') {
+      exportActiveModelGlb(exportDialogState.frames);
+      closeExportModal();
+      return;
+    }
+
+    if (state.appMode === 'editor') {
+      exportCurrentProjectJson();
+      closeExportModal();
+      return;
+    }
+
+    const viewerJson = await getActiveViewerExportJson();
+    if (viewerJson) {
+      const jsonText = JSON.stringify(viewerJson, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const safeFileName = toSafeFileSlug(viewerJson.name || viewerJson.id, 'voxel_model');
+      triggerBlobDownload(blob, `${safeFileName}.json`);
+    }
+    closeExportModal();
   });
 
   importJsonBtn.addEventListener('click', () => {
@@ -2174,12 +2389,17 @@ function bindUIEvents() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !exportModal.hidden) {
+      e.preventDefault();
+      closeExportModal();
+      return;
+    }
     if (e.key === 'Escape' && !manualModal.hidden) {
       e.preventDefault();
       setManualOpen(false);
       return;
     }
-    if (state.appMode !== 'editor' || !manualModal.hidden) return;
+    if (state.appMode !== 'editor' || !manualModal.hidden || !exportModal.hidden) return;
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 

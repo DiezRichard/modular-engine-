@@ -78,6 +78,7 @@ requestAnimationFrame(animate);
 | `engine/constants.js` | Enums y presets originales (`GEOMETRY_PRESETS`, `MATERIAL_PRESETS`, `MODEL_PRESETS`) |
 | `engine/math.js` | Matrices 4x4, normales, centrado y cálculo de bounding box |
 | `engine/shaders.js` | Shaders GLSL ES 3.00 para iluminación, sombras y fondo |
+| `engine/glb-exporter.js` | Exportador binario glTF 2.0 (`.glb`) con `exportMeshesToGLB` |
 
 ---
 
@@ -227,3 +228,4 @@ if (hits[0]?.voxelKey) {
   - `plastic`: `{ ambientStrength: 0.5, diffuseStrength: 0.5, specularStrength: 0.5, shininess: 1 }`
   - `matte`: `{ ambientStrength: 0.6, diffuseStrength: 0.6, specularStrength: 0.0, shininess: 1 }`
 - **`MODEL_PRESETS`**: Catálogo de los 3 modelos de ejemplo (`bomber_lights`, `tree` y `espada` en `obj/*.json`) con su `geometryIndex`, `roundType`, `material`, `scale`, `quality` y `rotation` originales.
+- **`exportMeshesToGLB(meshes, options?)`**: Exporta una o varias mallas cargadas a un `Uint8Array` en formato binario **glTF 2.0 (`.glb`)**, conservando colores por vértice en espacio lineal, normales, materiales PBR, primitivas emisivas y animaciones multi-frame (`STEP`).

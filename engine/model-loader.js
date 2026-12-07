@@ -472,6 +472,7 @@ export function uploadMeshToGPU(mesh, gl) {
   mesh.length = 0;
   mesh.normals = new Float32Array(normals);
   mesh.vertices = new Float32Array(vertices);
+  mesh.colors = new Float32Array(colors);
   mesh.indices = new Uint32Array(indices);
   mesh.vertexCount = indices.length;
   mesh.uniqueVertexCount = indexCounter;
@@ -490,7 +491,7 @@ export function uploadMeshToGPU(mesh, gl) {
 
   mesh.colorBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh.colorBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(colors), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, mesh.colors, gl.STATIC_DRAW);
 
   if (hasVoxelKeys) {
     mesh.emissiveBuffer = gl.createBuffer();

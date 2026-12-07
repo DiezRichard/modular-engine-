@@ -73,3 +73,5 @@ export {
   unprojectScreenRay,
   updateMeshNormals,
 } from './math.js';
+
+export { exportMeshesToGLB } from './glb-exporter.js';

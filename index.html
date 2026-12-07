@@ -67,6 +67,7 @@
           <div class="section-header">
             <h2 class="section-title">Model</h2>
             <div class="header-actions">
+              <button id="viewerExportBtn" type="button" class="text-action-btn">Export</button>
               <button id="cloneToEditorBtn" type="button" class="text-action-btn">Edit Copy</button>
             </div>
           </div>
@@ -557,9 +558,9 @@
                   La barra superior permite alternar entre <strong>Viewer</strong> (visualización de catálogo y modelos guardados), <strong>Editor</strong> (creación y edición sobre grilla de 24×24 con autoguardado temporal automático) y este <strong>Manual</strong>.
                 </p>
                 <ul class="manual-list">
-                  <li><strong>Model y Camera (Viewer)</strong>: Selector de modelos integrados o guardados en IndexedDB, lectura de <code>Preset Scale</code>, botón <code>Edit Copy / Edit Project</code> para abrir una copia en el Editor, y controles de cámara <code>Auto-Orbit</code> y <code>Reset View</code>. Si el modelo tiene animación, aparece <strong>Sprite Frames</strong> (<code>Play/Pause</code> y <code>Next Frame</code>).</li>
+                  <li><strong>Model y Camera (Viewer)</strong>: Selector de modelos integrados (cargados desde <code>obj/</code>) o guardados en IndexedDB, lectura de <code>Preset Scale</code>, botones <code>Export</code> (descarga en <code>.glb</code> o <code>.json</code>) y <code>Edit Copy / Edit Project</code> para abrir en el Editor, además de controles <code>Auto-Orbit</code> y <code>Reset View</code>. Si el modelo tiene animación, aparece <strong>Sprite Frames</strong> (<code>Play/Pause</code> y <code>Next Frame</code>).</li>
                   <li><strong>Animation Frames (Editor)</strong>: Muestra chips por cada frame (<code>1, 2...</code>), botones <code>+ Blank</code> (frame vacío), <code>Duplicate</code> (clona el frame y sus luces), <code>Delete</code>, <code>Play/Pause</code> y deslizador <code>Speed (ms)</code> (40–500 ms).</li>
-                  <li><strong>Project (IndexedDB)</strong>: Campo de nombre, etiqueta opcional (<code>Tag</code>, que agrupa el modelo por categoría en la lista del visor), <code>New</code> (proyecto vacío de 24×24), <code>Save</code> (guarda en IndexedDB y limpia el borrador), <code>Import</code> (carga un <code>.json</code>), <code>Export</code> (descarga el JSON unificado completo) y lista de proyectos locales con <code>Open</code> / <code>Del</code>.</li>
+                  <li><strong>Project (IndexedDB)</strong>: Campo de nombre, etiqueta opcional (<code>Tag</code>, que agrupa el modelo por categoría en la lista del visor), <code>New</code> (proyecto vacío de 24×24), <code>Save</code> (guarda en IndexedDB y limpia el borrador ajustando su tamaño dinámicamente), <code>Import</code> (carga un <code>.json</code>), <code>Export</code> (permite elegir entre <code>.glb</code> glTF 2.0 binario —con colores por vértice, material PBR, partes emisivas y animación multi-frame o frame actual— o <code>.json</code> unificado compacto) y lista de proyectos locales con <code>Open</code> / <code>Del</code>.</li>
                   <li><strong>Editor Tools</strong>: <code>Reset View</code>, <code>Undo</code>, <code>Redo</code> y las 5 herramientas sobre el lienzo:
                     <code>+ Cube</code> agrega un vóxel sobre la grilla del suelo o pegado a la cara tocada;
                     <code>Paint</code> repinta un vóxel existente con el color activo;
@@ -580,9 +581,9 @@
                   The top bar switches between <strong>Viewer</strong> (browse built-in presets and saved models), <strong>Editor</strong> (create and edit on a 24×24 grid with automatic draft saving), and this <strong>Manual</strong>.
                 </p>
                 <ul class="manual-list">
-                  <li><strong>Model &amp; Camera (Viewer)</strong>: Dropdown for built-in presets and IndexedDB models, <code>Preset Scale</code> readout, <code>Edit Copy / Edit Project</code> button to open an editable copy, and <code>Auto-Orbit</code> / <code>Reset View</code> camera toggles. Multi-frame models also show <strong>Sprite Frames</strong> (<code>Play/Pause</code> and <code>Next Frame</code>).</li>
+                  <li><strong>Model &amp; Camera (Viewer)</strong>: Dropdown for built-in presets (loaded from <code>obj/</code>) and IndexedDB models, <code>Preset Scale</code> readout, <code>Export</code> (download as <code>.glb</code> or <code>.json</code>) and <code>Edit Copy / Edit Project</code> buttons, plus <code>Auto-Orbit</code> / <code>Reset View</code> camera toggles. Multi-frame models also show <strong>Sprite Frames</strong> (<code>Play/Pause</code> and <code>Next Frame</code>).</li>
                   <li><strong>Animation Frames (Editor)</strong>: Frame selector chips (<code>1, 2...</code>), <code>+ Blank</code> (add empty frame), <code>Duplicate</code> (clones active frame and its lights), <code>Delete</code>, <code>Play/Pause</code>, and <code>Speed (ms)</code> slider (40–500 ms).</li>
-                  <li><strong>Project (IndexedDB)</strong>: Project name field, optional <code>Tag</code> field (groups saved models by category in the Viewer dropdown), <code>New</code> (blank 24×24 model), <code>Save</code> (stores permanently in IndexedDB and clears draft), <code>Import</code> (load <code>.json</code>), <code>Export</code> (download unified JSON), and saved projects list with <code>Open</code> / <code>Del</code>.</li>
+                  <li><strong>Project (IndexedDB)</strong>: Project name field, optional <code>Tag</code> field (groups saved models by category in the Viewer dropdown), <code>New</code> (blank 24×24 model), <code>Save</code> (stores permanently in IndexedDB with dynamic grid bounds and clears draft), <code>Import</code> (load <code>.json</code>), <code>Export</code> (choose between binary glTF 2.0 <code>.glb</code> —preserving vertex colors, PBR materials, emissive glow, and animated or single-frame mode— or compact unified <code>.json</code>), and saved projects list with <code>Open</code> / <code>Del</code>.</li>
                   <li><strong>Editor Tools</strong>: <code>Reset View</code>, <code>Undo</code>, <code>Redo</code>, plus the 5 canvas tools:
                     <code>+ Cube</code> places a voxel on the floor grid or adjacent to the clicked face;
                     <code>Paint</code> recolors an existing voxel with the active swatch;
@@ -641,6 +642,10 @@
                         <td><code>engine/project-db.js</code></td>
                         <td><code>VoxelProjectDB</code> y <code>DRAFT_ID</code> para persistencia local en IndexedDB.</td>
                       </tr>
+                      <tr>
+                        <td><code>engine/glb-exporter.js</code></td>
+                        <td><code>exportMeshesToGLB</code> para exportar mallas, materiales PBR, emisión y animaciones a formato binario <code>.glb</code> (glTF 2.0).</td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>
@@ -687,6 +692,10 @@
                       <tr>
                         <td><code>engine/project-db.js</code></td>
                         <td><code>VoxelProjectDB</code> and <code>DRAFT_ID</code> for local IndexedDB browser persistence.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/glb-exporter.js</code></td>
+                        <td><code>exportMeshesToGLB</code> to export meshes, PBR materials, emissive primitives, and animations to binary <code>.glb</code> (glTF 2.0).</td>
                       </tr>
                     </tbody>
                   </table>
@@ -1112,6 +1121,7 @@ scene.add(light);</code></pre>
                   <li><strong><code>GEOMETRY_PRESETS</code> (<code>1..5</code>) y <code>RAW_VOXEL_PRESET</code></strong>: Presets geométricos conservados (<code>subdivisions</code>, <code>roundingFactor</code>, <code>cellSpacingFactor</code>, <code>bulgeAmount</code>).</li>
                   <li><strong><code>MODEL_PRESETS</code></strong>: Catálogo de los 3 modelos de ejemplo integrados (<code>bomber_lights</code>, <code>tree</code> y <code>espada</code> en <code>obj/*.json</code>).</li>
                   <li><strong><code>VoxelProjectDB</code></strong>: Almacenamiento local en navegador vía IndexedDB: <code>list({ includeDraft })</code>, <code>get(id)</code>, <code>save(record)</code>, <code>saveDraft(json)</code>, <code>getDraft()</code>, <code>clearDraft()</code>, <code>remove(id)</code>.</li>
+                  <li><strong><code>exportMeshesToGLB(meshes, options)</code></strong>: Exporta una o varias mallas a un buffer binario <code>.glb</code> (glTF 2.0) listo para Blender, Godot, Unity o Three.js.</li>
                   <li><strong>Utilidades matemáticas</strong>: <code>getMeshesBounds(meshes)</code>, <code>centerMesh(mesh)</code>, <code>centerMeshOnGround(mesh)</code>, <code>precalcularNormal(mesh)</code>, <code>RADIAN</code>.</li>
                 </ul>
               </div>
@@ -1123,12 +1133,67 @@ scene.add(light);</code></pre>
                   <li><strong><code>GEOMETRY_PRESETS</code> (<code>1..5</code>) &amp; <code>RAW_VOXEL_PRESET</code></strong>: Preserved geometry presets (<code>subdivisions</code>, <code>roundingFactor</code>, <code>cellSpacingFactor</code>, <code>bulgeAmount</code>).</li>
                   <li><strong><code>MODEL_PRESETS</code></strong>: Catalog of the 3 built-in example models (<code>bomber_lights</code>, <code>tree</code>, and <code>espada</code> in <code>obj/*.json</code>).</li>
                   <li><strong><code>VoxelProjectDB</code></strong>: Browser local storage via IndexedDB: <code>list({ includeDraft })</code>, <code>get(id)</code>, <code>save(record)</code>, <code>saveDraft(json)</code>, <code>getDraft()</code>, <code>clearDraft()</code>, <code>remove(id)</code>.</li>
+                  <li><strong><code>exportMeshesToGLB(meshes, options)</code></strong>: Exports one or more meshes to a binary <code>.glb</code> (glTF 2.0) buffer ready for Blender, Godot, Unity, or Three.js.</li>
                   <li><strong>Math utilities</strong>: <code>getMeshesBounds(meshes)</code>, <code>centerMesh(mesh)</code>, <code>centerMeshOnGround(mesh)</code>, <code>precalcularNormal(mesh)</code>, <code>RADIAN</code>.</li>
                 </ul>
               </div>
             </section>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="exportModal"
+    class="manual-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="exportTitle"
+    hidden
+  >
+    <div class="export-dialog">
+      <div class="manual-header">
+        <div>
+          <h2 id="exportTitle" class="manual-title">Export Model</h2>
+          <p id="exportModelSubtitle" class="manual-subtitle">Choose file format</p>
+        </div>
+        <button id="closeExportBtn" type="button" class="toolbar-btn" aria-label="Close export dialog">✕</button>
+      </div>
+
+      <div class="export-body">
+        <div class="export-format-grid" role="radiogroup" aria-label="Export file format">
+          <button type="button" class="export-format-card is-active" data-export-format="glb" aria-checked="true">
+            <div class="export-format-head">
+              <span class="export-format-name">GLB (glTF 2.0)</span>
+              <span class="export-format-ext">.glb</span>
+            </div>
+            <p class="export-format-desc">Standard binary 3D mesh with vertex colors, PBR materials, emissive glow &amp; animations. Ready for Blender, Godot, Unity and Three.js.</p>
+          </button>
+
+          <button type="button" class="export-format-card" data-export-format="json" aria-checked="false">
+            <div class="export-format-head">
+              <span class="export-format-name">Air Engine JSON</span>
+              <span class="export-format-ext">.json</span>
+            </div>
+            <p class="export-format-desc">Compact unified voxel project (grid, sprites, geometry presets, materials &amp; voxel lights) for Air Engine and re-editing.</p>
+          </button>
+        </div>
+
+        <div id="exportGlbFramesRow" class="export-frames-row" hidden>
+          <span class="control-label">Animation Frames (GLB)</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="GLB animation frames">
+            <button type="button" class="seg-btn is-active" data-export-frames="all" aria-pressed="true">All (Animated)</button>
+            <button type="button" class="seg-btn" data-export-frames="active" aria-pressed="false">Current Frame</button>
+          </div>
+        </div>
+
+        <p id="exportStatusNote" class="export-note" hidden></p>
+      </div>
+
+      <div class="export-footer">
+        <button id="cancelExportBtn" type="button" class="toolbar-btn">Cancel</button>
+        <button id="confirmExportBtn" type="button" class="primary-btn">Download .GLB</button>
       </div>
     </div>
   </div>

@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node -e \"const c=require('child_process');for(const f of ['server.js','app.js','editor-tools.js','engine/index.js','engine/constants.js','engine/math.js','engine/shaders.js','engine/scene.js','engine/model-loader.js','engine/renderer.js','engine/project-db.js'])c.execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\"",
-    "lint": "node -e \"const c=require('child_process');for(const f of ['server.js','app.js','editor-tools.js','engine/index.js','engine/constants.js','engine/math.js','engine/shaders.js','engine/scene.js','engine/model-loader.js','engine/renderer.js','engine/project-db.js'])c.execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\""
+    "build": "node -e \"const c=require('child_process');for(const f of ['server.js','app.js','editor-tools.js','engine/index.js','engine/constants.js','engine/math.js','engine/shaders.js','engine/scene.js','engine/model-loader.js','engine/renderer.js','engine/project-db.js','engine/glb-exporter.js'])c.execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\"",
+    "lint": "node -e \"const c=require('child_process');for(const f of ['server.js','app.js','editor-tools.js','engine/index.js','engine/constants.js','engine/math.js','engine/shaders.js','engine/scene.js','engine/model-loader.js','engine/renderer.js','engine/project-db.js','engine/glb-exporter.js'])c.execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\""
   },
   "dependencies": {
     "express": "^5.3.0"
