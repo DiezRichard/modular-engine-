@@ -98,7 +98,7 @@ export const MODEL_PRESETS = Object.freeze([
     geometryIndex: 3,
     roundType: RoundType.Edges,
     material: MaterialType.Plastic,
-    scale: 1,
+    scale: 4.3,
     rotation: { x: -RADIAN * 90, y: 0, z: 0 },
     animationSpeed: 80,
   },

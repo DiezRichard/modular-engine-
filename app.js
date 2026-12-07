@@ -26,9 +26,11 @@ import {
   EditorTool,
   VoxelEditHistory,
   buildEditorFloorGridMesh,
+  compactProjectToBounds,
   computeAdjacentCellFromHit,
   createBlankLayer,
   createEmptyProject,
+  expandProjectForEditor,
   getVoxelAt,
   intersectRayWithFloorGrid,
   normalizeUnifiedProject,
@@ -288,9 +290,7 @@ function populateModelSelector() {
 
   for (const rec of state.savedProjects) {
     const tag = String(rec.tag ?? rec.json?.tag ?? '').trim();
-    const label = rec.isDraft
-      ? `${rec.name} (Autosave)`
-      : `${rec.name} (${rec.gridSize}×${rec.gridSize})`;
+    const label = rec.isDraft ? `${rec.name} (Autosave)` : rec.name;
     const item = { value: `db:${rec.id}`, label };
     if (tag && !rec.isDraft) {
       if (!groups.has(tag)) groups.set(tag, []);
@@ -582,7 +582,7 @@ function updateSavedProjectsUI() {
     metaEl.className = 'saved-project-meta mono-num';
     const tag = String(rec.tag ?? rec.json?.tag ?? '').trim();
     const tagPrefix = tag ? `${tag} · ` : '';
-    metaEl.textContent = `${tagPrefix}${rec.gridSize}×${rec.gridSize} · ${rec.frameCount}f · ${rec.voxelCount} cubes`;
+    metaEl.textContent = `${tagPrefix}${rec.frameCount}f · ${rec.voxelCount} cubes`;
 
     info.appendChild(nameEl);
     info.appendChild(metaEl);
@@ -974,9 +974,16 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
       loaded = [torus];
     } else {
       state.activeDbRecord = null;
+      const viewerGeomOverride =
+        state.geometryMode === 'raw'
+          ? { preset: 'raw', rawPreset: true, roundType: state.roundType }
+          : state.geometryMode === 'custom'
+            ? { preset: 'custom', roundType: state.roundType, ...state.customGeometry }
+            : { preset: Number(state.geometryMode), roundType: state.roundType };
       const extras = {
         scale: preset.scale,
         rotation: { ...preset.rotation },
+        geometry: viewerGeomOverride,
       };
       if (preset.quality) extras.quality = preset.quality;
       loaded = await loader.loadJsonToProgram(preset.path, matKey, extras);
@@ -1181,11 +1188,14 @@ async function openSavedProject(id) {
   const resolvedId = rec.isDraft
     ? rec.sourceId || rec.json.id || `proj_${Date.now()}`
     : rec.id;
-  state.editorProject = normalizeUnifiedProject({
-    ...rec.json,
-    id: resolvedId,
-    name: rec.name,
-  });
+  state.editorProject = expandProjectForEditor(
+    normalizeUnifiedProject({
+      ...rec.json,
+      id: resolvedId,
+      name: rec.name,
+    }),
+    24
+  );
   state.editorDirty = Boolean(rec.isDraft);
   state.editorSourcePresetId = null;
   state.appMode = 'editor';
@@ -1249,20 +1259,21 @@ async function saveCurrentProjectToDB() {
 }
 
 function buildExportableUnifiedJson(project) {
+  const compacted = compactProjectToBounds(project);
   const out = {
-    id: project.id,
-    name: project.name,
-    ...(project.tag ? { tag: project.tag } : {}),
-    gridSize: project.gridSize,
-    colorList: [...project.colorList],
-    sprites: structuredClone(project.sprites),
-    geometry: structuredClone(project.geometry),
-    material: structuredClone(project.material),
-    transform: structuredClone(project.transform),
-    animationSpeed: project.animationSpeed,
+    id: compacted.id,
+    name: compacted.name,
+    ...(compacted.tag ? { tag: compacted.tag } : {}),
+    gridSize: compacted.gridSize,
+    colorList: [...compacted.colorList],
+    sprites: structuredClone(compacted.sprites),
+    geometry: structuredClone(compacted.geometry),
+    material: structuredClone(compacted.material),
+    transform: structuredClone(compacted.transform),
+    animationSpeed: compacted.animationSpeed,
   };
-  if (project.lightConfig && Array.isArray(project.lightConfig.voxels) && project.lightConfig.voxels.length > 0) {
-    out.lightConfig = structuredClone(project.lightConfig);
+  if (compacted.lightConfig && Array.isArray(compacted.lightConfig.voxels) && compacted.lightConfig.voxels.length > 0) {
+    out.lightConfig = structuredClone(compacted.lightConfig);
   }
   return out;
 }
@@ -1310,6 +1321,7 @@ async function cloneCurrentPresetToEditor({ markDirty = true } = {}) {
         ...getEffectiveMaterialProps(),
       };
       cloned.lightConfig = structuredClone(state.lightConfig);
+      expandProjectForEditor(cloned, 24);
       state.editorProject = cloned;
       state.editorDirty = Boolean(rec.isDraft || markDirty);
       state.editorSourcePresetId = null;
@@ -1353,6 +1365,7 @@ async function cloneCurrentPresetToEditor({ markDirty = true } = {}) {
     if (state.lightConfig.voxels.length > 0) {
       cloned.lightConfig = structuredClone(state.lightConfig);
     }
+    expandProjectForEditor(cloned, 24);
     state.editorProject = cloned;
   }
 
@@ -1679,7 +1692,7 @@ function bindUIEvents() {
     const savedOnlyCount = state.savedProjects.filter((p) => !p.isDraft).length;
     state.editorProject = createEmptyProject({
       name: `Model ${savedOnlyCount + 1}`,
-      gridSize: state.editorProject.gridSize || 24,
+      gridSize: Math.max(24, state.editorProject.gridSize || 24),
     });
     state.editorDirty = false;
     state.editorSourcePresetId = null;
@@ -1709,7 +1722,7 @@ function bindUIEvents() {
       const text = await file.text();
       const parsed = JSON.parse(text);
       editHistory.clear();
-      state.editorProject = normalizeUnifiedProject(parsed);
+      state.editorProject = expandProjectForEditor(normalizeUnifiedProject(parsed), 24);
       state.editorProject.id = parsed.id || `import_${Date.now()}`;
       state.editorProject.name = parsed.name || file.name.replace(/\.json$/i, '');
       state.editorSourcePresetId = null;
@@ -2457,11 +2470,14 @@ async function init() {
     const draft = await projectDB.getDraft();
     if (draft && draft.json) {
       const resolvedId = draft.sourceId || draft.json.id || `proj_${Date.now()}`;
-      state.editorProject = normalizeUnifiedProject({
-        ...draft.json,
-        id: resolvedId,
-        name: draft.name,
-      });
+      state.editorProject = expandProjectForEditor(
+        normalizeUnifiedProject({
+          ...draft.json,
+          id: resolvedId,
+          name: draft.name,
+        }),
+        24
+      );
       state.editorDirty = true;
     }
   } catch (err) {

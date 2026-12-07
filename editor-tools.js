@@ -224,13 +224,20 @@ export class VoxelEditHistory {
   }
 }
 
+function isUpZDominantTransform(project) {
+  const rotX = Math.abs(project?.transform?.rotation?.x || 0) % (Math.PI * 2);
+  return rotX > Math.PI * 0.25 && rotX < Math.PI * 0.75;
+}
+
 export function resizeProjectGrid(project, newGridSize) {
   const targetSize = Math.max(4, Math.min(32, Math.round(Number(newGridSize) || 24)));
   const oldSize = project.gridSize;
   if (targetSize === oldSize) return;
 
   const colOffset = Math.floor((targetSize - oldSize) / 2);
-  const rowOffset = targetSize - oldSize; // Anchor bottom to the ground!
+  const rowOffset = isUpZDominantTransform(project)
+    ? Math.floor((targetSize - oldSize) / 2)
+    : targetSize - oldSize; // Anchor bottom to the ground for upright models
 
   project.sprites = project.sprites.map((frame) =>
     frame.map((oldLayer) => {
@@ -255,6 +262,103 @@ export function resizeProjectGrid(project, newGridSize) {
   }
 
   project.gridSize = targetSize;
+}
+
+export function expandProjectForEditor(project, minGridSize = 24) {
+  if (!project) return project;
+  const targetSize = Math.max(4, Math.min(32, Math.round(Number(minGridSize) || 24)));
+  if (project.gridSize < targetSize) {
+    resizeProjectGrid(project, targetSize);
+  }
+  return project;
+}
+
+export function compactProjectToBounds(project) {
+  const src = structuredClone(project);
+  const oldSize = Math.max(1, Math.round(Number(src.gridSize) || 24));
+  const sprites = Array.isArray(src.sprites) && src.sprites.length > 0 ? src.sprites : [[createBlankLayer(oldSize)]];
+
+  let minLayer = Infinity;
+  let maxLayer = -1;
+  let minRow = Infinity;
+  let maxRow = -1;
+  let minCol = Infinity;
+  let maxCol = -1;
+
+  for (let s = 0; s < sprites.length; s++) {
+    const frame = sprites[s] || [];
+    for (let l = 0; l < frame.length; l++) {
+      const layer = frame[l] || [];
+      for (let r = 0; r < oldSize; r++) {
+        const rowBase = r * oldSize;
+        for (let c = 0; c < oldSize; c++) {
+          if ((layer[rowBase + c] || 0) !== 0) {
+            if (l < minLayer) minLayer = l;
+            if (l > maxLayer) maxLayer = l;
+            if (r < minRow) minRow = r;
+            if (r > maxRow) maxRow = r;
+            if (c < minCol) minCol = c;
+            if (c > maxCol) maxCol = c;
+          }
+        }
+      }
+    }
+  }
+
+  if (maxLayer < 0 || maxRow < 0 || maxCol < 0) {
+    const fallbackSize = 4;
+    src.gridSize = fallbackSize;
+    src.sprites = sprites.map(() => [createBlankLayer(fallbackSize)]);
+    if (src.lightConfig && Array.isArray(src.lightConfig.voxels)) {
+      src.lightConfig.voxels = [];
+    }
+    return src;
+  }
+
+  const usedWidth = maxCol - minCol + 1;
+  const usedHeight = maxRow - minRow + 1;
+  const nextGridSize = Math.max(1, usedWidth, usedHeight);
+  const layerCount = maxLayer - minLayer + 1;
+
+  const destColOffset = Math.floor((nextGridSize - usedWidth) / 2);
+  const destRowOffset = isUpZDominantTransform(src)
+    ? Math.floor((nextGridSize - usedHeight) / 2)
+    : nextGridSize - usedHeight;
+
+  src.sprites = sprites.map((frame) => {
+    const outFrame = [];
+    for (let nl = 0; nl < layerCount; nl++) {
+      const oldLayer = frame[minLayer + nl];
+      const nextLayer = createBlankLayer(nextGridSize);
+      if (oldLayer) {
+        for (let r = minRow; r <= maxRow; r++) {
+          const nr = r - minRow + destRowOffset;
+          const oldBase = r * oldSize;
+          const newBase = nr * nextGridSize;
+          for (let c = minCol; c <= maxCol; c++) {
+            const nc = c - minCol + destColOffset;
+            nextLayer[newBase + nc] = oldLayer[oldBase + c] || 0;
+          }
+        }
+      }
+      outFrame.push(nextLayer);
+    }
+    return outFrame;
+  });
+
+  if (src.lightConfig && Array.isArray(src.lightConfig.voxels)) {
+    src.lightConfig.voxels = src.lightConfig.voxels
+      .map(([s, l, r, c]) => [s, l - minLayer, r - minRow + destRowOffset, c - minCol + destColOffset])
+      .filter(([s, nl, nr, nc]) => {
+        if (s < 0 || s >= src.sprites.length) return false;
+        if (nl < 0 || nl >= layerCount) return false;
+        if (nr < 0 || nr >= nextGridSize || nc < 0 || nc >= nextGridSize) return false;
+        return (src.sprites[s][nl][nr * nextGridSize + nc] || 0) !== 0;
+      });
+  }
+
+  src.gridSize = nextGridSize;
+  return src;
 }
 
 export function setVoxelAt(project, spriteIdx, layerIdx, row, col, colorIndex) {
