@@ -164,18 +164,20 @@ const valGlowIntensity = document.getElementById('valGlowIntensity');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+let examplePresets = [...MODEL_PRESETS];
+
 const state = {
   appMode: 'viewer', // 'viewer' | 'editor'
-  presetId: MODEL_PRESETS[0].id,
-  geometryMode: MODEL_PRESETS[0].geometryIndex,
+  presetId: examplePresets[0].id,
+  geometryMode: examplePresets[0].geometryIndex,
   customGeometry: {
     subdivisions: 9,
     roundingFactor: 0.25,
     bulgeAmount: 0.3,
     cellSpacingFactor: 0.6,
   },
-  roundType: MODEL_PRESETS[0].roundType,
-  material: MODEL_PRESETS[0].material,
+  roundType: examplePresets[0].roundType,
+  material: examplePresets[0].material,
   customMaterial: {
     ambientStrength: 0.5,
     diffuseStrength: 0.5,
@@ -269,7 +271,24 @@ function createStudioGroundPlane(gl, size = 60) {
 }
 
 function getPresetById(id) {
-  return MODEL_PRESETS.find((p) => p.id === id) || MODEL_PRESETS[0];
+  return examplePresets.find((p) => p.id === id) || examplePresets[0];
+}
+
+async function refreshObjPresets() {
+  try {
+    const res = await fetch('/api/obj-models', { cache: 'no-store' });
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) return;
+    const data = await res.json();
+    if (Array.isArray(data?.models) && data.models.length > 0) {
+      examplePresets = data.models;
+      if (!isDbPresetId(state.presetId) && !examplePresets.some((p) => p.id === state.presetId)) {
+        state.presetId = examplePresets[0].id;
+      }
+    }
+  } catch {
+    // Fallback to static MODEL_PRESETS when served without Node API
+  }
 }
 
 function isDbPresetId(id) {
@@ -300,7 +319,7 @@ function populateModelSelector() {
     }
   }
 
-  for (const preset of MODEL_PRESETS) {
+  for (const preset of examplePresets) {
     const cat = String(preset.category || 'Models').trim();
     if (!groups.has(cat)) {
       groups.set(cat, []);
@@ -335,8 +354,8 @@ function populateModelSelector() {
   }
 
   const hasCurrent = Array.from(modelSelect.options).some((o) => o.value === state.presetId);
-  if (!hasCurrent) {
-    state.presetId = MODEL_PRESETS[0].id;
+  if (!hasCurrent && examplePresets.length > 0) {
+    state.presetId = examplePresets[0].id;
   }
   modelSelect.value = state.presetId;
 }
@@ -612,7 +631,7 @@ function updateSavedProjectsUI() {
 
 function updateTagSuggestions() {
   const tags = new Set();
-  for (const preset of MODEL_PRESETS) {
+  for (const preset of examplePresets) {
     if (preset.category) tags.add(preset.category);
   }
   for (const rec of state.savedProjects) {
@@ -919,7 +938,7 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
   let dbRec = isDb ? findSavedProjectRecord(dbId) || (projectDB ? await projectDB.get(dbId) : null) : null;
 
   if (isDb && (!dbRec || !dbRec.json)) {
-    state.presetId = MODEL_PRESETS[0].id;
+    state.presetId = examplePresets[0].id;
     state.activeDbRecord = null;
     applyPresetSettingsToState(getPresetById(state.presetId));
     populateModelSelector();
@@ -1212,7 +1231,7 @@ async function deleteSavedProject(id) {
   await projectDB.remove(id);
   const wasViewingDeleted = state.presetId === `db:${id}`;
   if (wasViewingDeleted) {
-    state.presetId = MODEL_PRESETS[0].id;
+    state.presetId = examplePresets[0].id;
     applyPresetSettingsToState(getPresetById(state.presetId));
   }
   if (id === DRAFT_ID) {
@@ -2461,6 +2480,7 @@ async function init() {
   raycaster = new Raycaster();
   projectDB = new VoxelProjectDB();
 
+  await refreshObjPresets();
   populateModelSelector();
   applyPresetSettingsToState(getPresetById(state.presetId));
   bindUIEvents();

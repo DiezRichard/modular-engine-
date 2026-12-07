@@ -91,10 +91,10 @@ export const RAW_VOXEL_PRESET = Object.freeze({
 
 export const MODEL_PRESETS = Object.freeze([
   {
-    id: 'bomberAnim',
-    label: 'Bomber (Animated)',
+    id: 'bomber_lights',
+    label: 'Bomber lights',
     category: 'Characters',
-    path: 'obj/bomberAnim.json',
+    path: 'obj/bomber_lights.json',
     geometryIndex: 3,
     roundType: RoundType.Edges,
     material: MaterialType.Plastic,
