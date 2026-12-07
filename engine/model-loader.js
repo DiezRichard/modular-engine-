@@ -34,6 +34,8 @@ export function createMeshData(triangles, name, globalScale = 1) {
     diffuseStrength: 0.5,
     specularStrength: 0.5,
     shininess: 1,
+    metallic: 0.0,
+    roughness: 0.42,
     emissive: [0.0, 0.0, 0.0],
     emissiveIntensity: 1.0,
     baseEmissiveIntensity: 1.0,
@@ -1219,6 +1221,10 @@ export class VoxelModelLoader {
       if (jsonMat.diffuseStrength !== undefined) resolvedMaterial.diffuseStrength = Number(jsonMat.diffuseStrength);
       if (jsonMat.specularStrength !== undefined) resolvedMaterial.specularStrength = Number(jsonMat.specularStrength);
       if (jsonMat.shininess !== undefined) resolvedMaterial.shininess = Number(jsonMat.shininess);
+      if (jsonMat.metallic !== undefined) resolvedMaterial.metallic = Number(jsonMat.metallic);
+      else if (jsonMat.preset === 'custom') resolvedMaterial.metallic = null;
+      if (jsonMat.roughness !== undefined) resolvedMaterial.roughness = Number(jsonMat.roughness);
+      else if (jsonMat.preset === 'custom') resolvedMaterial.roughness = null;
     }
 
     if (extraMat) {
@@ -1226,6 +1232,10 @@ export class VoxelModelLoader {
       if (extraMat.diffuseStrength !== undefined) resolvedMaterial.diffuseStrength = Number(extraMat.diffuseStrength);
       if (extraMat.specularStrength !== undefined) resolvedMaterial.specularStrength = Number(extraMat.specularStrength);
       if (extraMat.shininess !== undefined) resolvedMaterial.shininess = Number(extraMat.shininess);
+      if (extraMat.metallic !== undefined) resolvedMaterial.metallic = Number(extraMat.metallic);
+      else if (extraMat.preset === 'custom') resolvedMaterial.metallic = null;
+      if (extraMat.roughness !== undefined) resolvedMaterial.roughness = Number(extraMat.roughness);
+      else if (extraMat.preset === 'custom') resolvedMaterial.roughness = null;
     }
 
     const jsonTransform = workingJson.transform && typeof workingJson.transform === 'object' ? workingJson.transform : {};

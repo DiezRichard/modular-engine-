@@ -136,6 +136,9 @@ export class VoxelEngine {
       ambientStrengthLocation: null,
       diffuseStrengthLocation: null,
       specularStrengthLocation: null,
+      uCameraPosLocation: null,
+      uMetallicLocation: null,
+      uRoughnessLocation: null,
       uPointLightCountLocation: null,
       uPointLightPositionsLocation: null,
       uPointLightColorsLocation: null,
@@ -317,6 +320,9 @@ export class VoxelEngine {
     resources.ambientStrengthLocation = gl.getUniformLocation(program, 'ambientStrength');
     resources.diffuseStrengthLocation = gl.getUniformLocation(program, 'diffuseStrength');
     resources.specularStrengthLocation = gl.getUniformLocation(program, 'specularStrength');
+    resources.uCameraPosLocation = gl.getUniformLocation(program, 'uCameraPos');
+    resources.uMetallicLocation = gl.getUniformLocation(program, 'uMetallic');
+    resources.uRoughnessLocation = gl.getUniformLocation(program, 'uRoughness');
 
     resources.uPointLightCountLocation = gl.getUniformLocation(program, 'uPointLightCount');
     resources.uPointLightPositionsLocation = gl.getUniformLocation(program, 'uPointLightPositions[0]');
@@ -344,6 +350,9 @@ export class VoxelEngine {
     gl.uniform3f(resources.ambientColorLocation, 1.0, 1.0, 1.0);
     gl.uniform3f(resources.lightColorLocation, 1.0, 1.0, 0.95);
     gl.uniform1f(resources.shininessLocation, 100.0);
+    gl.uniform1f(resources.uMetallicLocation, 0.0);
+    gl.uniform1f(resources.uRoughnessLocation, 0.42);
+    gl.uniform3f(resources.uCameraPosLocation, 0.0, 0.0, 10.0);
     gl.uniform1i(resources.uPointLightCountLocation, 0);
     gl.uniform3f(resources.uEmissiveLocation, 0.0, 0.0, 0.0);
     gl.uniform1f(resources.uEmissiveIntensityLocation, 1.0);
@@ -659,6 +668,27 @@ export class VoxelEngine {
     gl.uniform1f(resources.specularStrengthLocation, mesh.specularStrength);
     gl.uniform1f(resources.shininessLocation, mesh.shininess);
 
+    const metallic =
+      mesh.metallic !== undefined && mesh.metallic !== null
+        ? Math.max(0, Math.min(1, Number(mesh.metallic)))
+        : mesh.specularStrength >= 0.4 && mesh.shininess >= 5
+          ? 0.75
+          : 0.0;
+    const roughness =
+      mesh.roughness !== undefined && mesh.roughness !== null
+        ? Math.max(0.06, Math.min(1, Number(mesh.roughness)))
+        : Math.max(
+            0.14,
+            Math.min(
+              0.95,
+              0.88 -
+                (Math.log2(Math.max(1, mesh.shininess || 1)) / 6) * 0.55 -
+                (mesh.specularStrength || 0) * 0.15
+            )
+          );
+    gl.uniform1f(resources.uMetallicLocation, metallic);
+    gl.uniform1f(resources.uRoughnessLocation, roughness);
+
     const emissive = Array.isArray(mesh.emissive) ? mesh.emissive : [0.0, 0.0, 0.0];
     const glowState = computeGlowWave(mesh.glowConfig, timeSec);
     const baseEmissiveIntensity = mesh.baseEmissiveIntensity ?? mesh.emissiveIntensity ?? 1.0;
@@ -822,6 +852,9 @@ export class VoxelEngine {
     this._tempViewMatrix.set(transposeMatrix(this.viewMatrix));
     gl.uniformMatrix4fv(resources.viewMatrixUniformLocation, false, this._tempViewMatrix);
     gl.uniform3f(resources.lightDir1Location, this.light.dir[0], this.light.dir[1], this.light.dir[2]);
+    const activeCam = camera || this.camera;
+    const camPos = activeCam?.position || { x: 0, y: 0, z: 10 };
+    gl.uniform3f(resources.uCameraPosLocation, camPos.x || 0, camPos.y || 0, camPos.z || 0);
 
     const timeSec =
       typeof options.time === 'number'

@@ -34,18 +34,24 @@ export const MATERIAL_PRESETS = Object.freeze({
     diffuseStrength: 0.7,
     specularStrength: 0.5,
     shininess: 7,
+    metallic: 0.9,
+    roughness: 0.24,
   }),
   plastic: Object.freeze({
     ambientStrength: 0.5,
     diffuseStrength: 0.5,
     specularStrength: 0.5,
     shininess: 1,
+    metallic: 0.0,
+    roughness: 0.42,
   }),
   matte: Object.freeze({
     ambientStrength: 0.6,
     diffuseStrength: 0.6,
     specularStrength: 0.0,
     shininess: 1,
+    metallic: 0.0,
+    roughness: 0.9,
   }),
 });
 

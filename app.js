@@ -476,7 +476,11 @@ function getEffectiveMaterialKey() {
 
 function getEffectiveMaterialProps() {
   if (state.material === 'custom') {
-    return state.customMaterial;
+    return {
+      ...state.customMaterial,
+      metallic: null,
+      roughness: null,
+    };
   }
   return MATERIAL_PRESETS[state.material] || MATERIAL_PRESETS.plastic;
 }

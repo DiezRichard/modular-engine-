@@ -44,12 +44,17 @@ out vec4 vFragPosLightSpace;
 out vec3 vAmbientAndDirColor;
 out vec3 vPointLightColor;
 out float vEmissive;
+out vec3 vWorldPos;
+out vec3 vWorldNorm;
 
 void main(){
     vEmissive = aEmissive;
+    vec4 worldPos4 = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos4.xyz;
+    vWorldNorm = mat3(modelMatrix) * normal;
     vec3 norm = mat3(viewMatrix * modelMatrix) * normal;
     vec3 light1 = mat3(viewMatrix) * lightDir1;
-    vec3 fragPosView = vec3(viewMatrix * (modelMatrix * vec4(position, 1.0)));
+    vec3 fragPosView = vec3(viewMatrix * worldPos4);
 
     vec3 baseColor = color.rgb;
 
@@ -150,15 +155,21 @@ in vec4 vFragPosLightSpace;
 in vec3 vAmbientAndDirColor;
 in vec3 vPointLightColor;
 in float vEmissive;
+in vec3 vWorldPos;
+in vec3 vWorldNorm;
 
 uniform sampler2D shadowMap;
+uniform vec3 lightDir1;
 uniform vec3 viewPos;
+uniform vec3 uCameraPos;
 uniform vec3 ambientColor;
 uniform vec3 lightColor;
 uniform float ambientStrength;
 uniform float diffuseStrength;
 uniform float specularStrength;
 uniform float shininess;
+uniform float uMetallic;
+uniform float uRoughness;
 
 uniform int uPointLightCount;
 uniform vec3 uPointLightPositions[MAX_POINT_LIGHTS];
@@ -176,6 +187,30 @@ uniform float uUseShadows;
 uniform float uPerPixelLighting;
 
 out vec4 fragColor;
+
+vec3 sampleStudioEnv(vec3 dir, vec3 sunDir, float rough) {
+  float y = clamp(dir.y, -1.0, 1.0);
+  vec3 groundCol = vec3(0.05, 0.07, 0.10);
+  vec3 horizonCol = vec3(0.28, 0.34, 0.44);
+  vec3 midSkyCol = vec3(0.46, 0.62, 0.84);
+  vec3 zenithCol = vec3(0.92, 0.96, 1.00);
+
+  vec3 env = y < 0.0
+    ? mix(horizonCol, groundCol, pow(-y, 0.55))
+    : mix(horizonCol, mix(midSkyCol, zenithCol, pow(y, 0.75)), smoothstep(0.0, 0.9, y));
+
+  float horizonBand = exp(-abs(y) * mix(11.0, 3.5, rough));
+  env += vec3(0.34, 0.40, 0.50) * horizonBand * (1.0 - rough * 0.55);
+
+  float sunSpec = pow(max(dot(dir, sunDir), 0.0), mix(56.0, 6.0, rough));
+  env += lightColor * sunSpec * mix(1.45, 0.45, rough);
+
+  vec3 rimDir = normalize(vec3(-sunDir.x - 0.35, 0.55, -sunDir.z));
+  float rimSpec = pow(max(dot(dir, rimDir), 0.0), mix(24.0, 4.0, rough));
+  env += vec3(0.55, 0.78, 1.0) * rimSpec * mix(0.85, 0.30, rough);
+
+  return env;
+}
 
 float calculateShadow() {
   if (uUseShadows < 0.5) {
@@ -269,9 +304,34 @@ void main() {
     emissiveContrib = mix(emissiveContrib, coreTint, clamp(vEmissive, 0.0, 1.0));
     pointAccum *= (1.0 + uGlowBoost * 0.35);
   }
-  vec3 finalColor = dirAndAmbient * (1.0 - shadow) * vBaseColor.rgb
-                  + pointAccum * vBaseColor.rgb
-                  + emissiveContrib;
+
+  vec3 litBase = dirAndAmbient * (1.0 - shadow) * vBaseColor.rgb
+               + pointAccum * vBaseColor.rgb;
+
+  if (uMetallic > 0.01) {
+    vec3 wN = normalize(vWorldNorm);
+    vec3 wV = normalize(uCameraPos - vWorldPos);
+    vec3 wR = reflect(-wV, wN);
+    vec3 wSun = normalize(lightDir1);
+    float NdotV = max(dot(wN, wV), 0.0);
+    float rough = clamp(uRoughness, 0.06, 0.98);
+
+    vec3 F0 = mix(vec3(0.04), vBaseColor.rgb, uMetallic);
+    vec3 fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+    vec3 envCol = sampleStudioEnv(wR, wSun, rough);
+
+    vec3 wH = normalize(wSun + wV);
+    float metalSpec = pow(max(dot(wN, wH), 0.0), mix(64.0, 8.0, rough)) * (1.0 - shadow * 0.7);
+
+    vec3 metalColor = litBase * (1.0 - uMetallic * 0.72)
+                    + envCol * fresnel * (1.0 - shadow * 0.35) * uMetallic * 1.15
+                    + lightColor * vBaseColor.rgb * metalSpec * (0.65 * uMetallic);
+
+    metalColor = metalColor / (metalColor + vec3(0.32)) * 1.32;
+    litBase = mix(litBase, metalColor, uMetallic);
+  }
+
+  vec3 finalColor = litBase + emissiveContrib;
   fragColor = vec4(finalColor, vBaseColor.a);
 }
 `;
