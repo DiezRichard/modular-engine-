@@ -8,7 +8,6 @@ import {
   MaterialType,
   OrbitControls,
   PerspectiveCamera,
-  RADIAN,
   RAW_VOXEL_PRESET,
   Raycaster,
   RoundType,
@@ -33,7 +32,6 @@ import {
   getVoxelAt,
   intersectRayWithFloorGrid,
   normalizeUnifiedProject,
-  resizeProjectGrid,
   setVoxelAt,
 } from './editor-tools.js';
 
@@ -44,6 +42,13 @@ const errorMessageEl = document.getElementById('errorMessage');
 
 const modeViewerBtn = document.getElementById('modeViewerBtn');
 const modeEditorBtn = document.getElementById('modeEditorBtn');
+const manualBtn = document.getElementById('manualBtn');
+const manualModal = document.getElementById('manualModal');
+const closeManualBtn = document.getElementById('closeManualBtn');
+const manualContent = document.getElementById('manualContent');
+const manualNavLinks = Array.from(document.querySelectorAll('.manual-nav-link'));
+const manualLangButtons = Array.from(document.querySelectorAll('[data-manual-lang]'));
+const copyCodeButtons = Array.from(document.querySelectorAll('.copy-code-btn'));
 const modelSelect = document.getElementById('modelSelect');
 const cloneToEditorBtn = document.getElementById('cloneToEditorBtn');
 const autoRotateBtn = document.getElementById('autoRotateBtn');
@@ -52,6 +57,7 @@ const editorResetViewBtn = document.getElementById('editorResetViewBtn');
 const togglePanelBtn = document.getElementById('togglePanelBtn');
 const inspectorContainer = document.getElementById('inspectorContainer');
 const panelResizeHandle = document.getElementById('panelResizeHandle');
+const panelResizeHeightHandle = document.getElementById('panelResizeHeightHandle');
 
 const viewerModelSection = document.getElementById('viewerModelSection');
 const viewerCameraSection = document.getElementById('viewerCameraSection');
@@ -59,7 +65,6 @@ const editorProjectSection = document.getElementById('editorProjectSection');
 const editorToolsSection = document.getElementById('editorToolsSection');
 const editorPaletteSection = document.getElementById('editorPaletteSection');
 const editorFramesSection = document.getElementById('editorFramesSection');
-const editorTransformSection = document.getElementById('editorTransformSection');
 const editorGeometrySection = document.getElementById('editorGeometrySection');
 const editorRoundSection = document.getElementById('editorRoundSection');
 const editorMaterialSection = document.getElementById('editorMaterialSection');
@@ -77,7 +82,6 @@ const importJsonInput = document.getElementById('importJsonInput');
 const undoBtn = document.getElementById('undoBtn');
 const redoBtn = document.getElementById('redoBtn');
 const toolButtons = Array.from(document.querySelectorAll('[data-tool]'));
-const gridSizeButtons = Array.from(document.querySelectorAll('[data-grid]'));
 
 const editorColorInput = document.getElementById('editorColorInput');
 const editorColorHex = document.getElementById('editorColorHex');
@@ -95,15 +99,6 @@ const editorAnimPlayBtn = document.getElementById('editorAnimPlayBtn');
 const sliderAnimSpeed = document.getElementById('sliderAnimSpeed');
 const valAnimSpeed = document.getElementById('valAnimSpeed');
 
-const sliderTransformScale = document.getElementById('sliderTransformScale');
-const sliderRotX = document.getElementById('sliderRotX');
-const sliderRotY = document.getElementById('sliderRotY');
-const sliderRotZ = document.getElementById('sliderRotZ');
-const valTransformScale = document.getElementById('valTransformScale');
-const valRotX = document.getElementById('valRotX');
-const valRotY = document.getElementById('valRotY');
-const valRotZ = document.getElementById('valRotZ');
-
 const animSection = document.getElementById('animSection');
 const animToggleBtn = document.getElementById('animToggleBtn');
 const animStepBtn = document.getElementById('animStepBtn');
@@ -115,7 +110,6 @@ const materialButtons = Array.from(document.querySelectorAll('[data-material]'))
 const lightingButtons = Array.from(document.querySelectorAll('[data-lighting]'));
 const shadowButtons = Array.from(document.querySelectorAll('[data-shadow]'));
 const resButtons = Array.from(document.querySelectorAll('[data-res]'));
-const groundButtons = Array.from(document.querySelectorAll('[data-ground]'));
 
 const customGeomControls = document.getElementById('customGeomControls');
 const sliderSubdiv = document.getElementById('sliderSubdiv');
@@ -610,7 +604,6 @@ function updateEditorUI() {
   editorToolsSection.hidden = !isEditor;
   editorPaletteSection.hidden = !isEditor;
   editorFramesSection.hidden = !isEditor;
-  editorTransformSection.hidden = !isEditor;
   editorGeometrySection.hidden = !isEditor;
   editorRoundSection.hidden = !isEditor;
   editorMaterialSection.hidden = !isEditor;
@@ -624,12 +617,6 @@ function updateEditorUI() {
 
   toolButtons.forEach((btn) => {
     const active = btn.dataset.tool === state.editorTool;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
-
-  gridSizeButtons.forEach((btn) => {
-    const active = Number(btn.dataset.grid) === proj.gridSize;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
   });
@@ -688,20 +675,6 @@ function updateEditorUI() {
   sliderAnimSpeed.value = String(proj.animationSpeed || 120);
   valAnimSpeed.textContent = String(Math.round(proj.animationSpeed || 120));
 
-  // Transform
-  const scale = proj.transform.scale ?? 1;
-  const rxDeg = Math.round((proj.transform.rotation.x || 0) / RADIAN);
-  const ryDeg = Math.round((proj.transform.rotation.y || 0) / RADIAN);
-  const rzDeg = Math.round((proj.transform.rotation.z || 0) / RADIAN);
-  sliderTransformScale.value = String(scale);
-  sliderRotX.value = String(rxDeg);
-  sliderRotY.value = String(ryDeg);
-  sliderRotZ.value = String(rzDeg);
-  valTransformScale.textContent = scale.toFixed(2);
-  valRotX.textContent = `${rxDeg}°`;
-  valRotY.textContent = `${ryDeg}°`;
-  valRotZ.textContent = `${rzDeg}°`;
-
   updateSavedProjectsUI();
 }
 
@@ -743,13 +716,6 @@ function updateActiveButtons() {
 
   resButtons.forEach((btn) => {
     const active = Number(btn.dataset.res) === state.resFactor;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
-
-  groundButtons.forEach((btn) => {
-    const show = btn.dataset.ground === 'on';
-    const active = show === state.showGround;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
   });
@@ -1042,7 +1008,7 @@ async function loadActiveModel({ frameCamera = true, showSpinner = true } = {}) 
       const approxRadius = dbRec?.json
         ? Math.max(
             4,
-            (Number(dbRec.json.gridSize) || 12) *
+            (Number(dbRec.json.gridSize) || 24) *
               (Number(dbRec.json.geometry?.cellSpacingFactor) || 0.6) *
               (Number(dbRec.json.transform?.scale) || 1) *
               0.65
@@ -1311,7 +1277,7 @@ async function cloneCurrentPresetToEditor() {
 
   const preset = getPresetById(state.presetId);
   if (preset.procedural) {
-    state.editorProject = createEmptyProject({ name: `${preset.label} Custom`, gridSize: 12 });
+    state.editorProject = createEmptyProject({ name: `${preset.label} Custom`, gridSize: 24 });
   } else {
     const rawJson = await loader.parseJsonFile(preset.path);
     if (!rawJson) return;
@@ -1410,16 +1376,17 @@ async function enterViewerMode() {
   await loadActiveModel({ frameCamera: true });
 }
 
-function handleEditorCanvasClick(ndcX, ndcY) {
+function handleEditorCanvasClick(ndcX, ndcY, toolOverride = state.editorTool) {
   const proj = state.editorProject;
   const spriteIdx = state.animIndex;
+  const activeTool = toolOverride || state.editorTool;
   const visibleMeshes = modelMeshes.filter((m) => m && m.visible !== false);
 
   raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
   const hits = raycaster.intersectObjects(visibleMeshes);
   const hit = hits.length > 0 ? hits[0] : null;
 
-  if (state.editorTool === EditorTool.Light) {
+  if (activeTool === EditorTool.Light) {
     if (hit && hit.voxelKey) {
       const [layer, row, col] = hit.voxelKey.split(',').map(Number);
       toggleSelectedVoxel(spriteIdx, layer, row, col);
@@ -1427,7 +1394,7 @@ function handleEditorCanvasClick(ndcX, ndcY) {
     return;
   }
 
-  if (state.editorTool === EditorTool.Eyedropper) {
+  if (activeTool === EditorTool.Eyedropper) {
     if (hit && hit.voxelKey) {
       const [layer, row, col] = hit.voxelKey.split(',').map(Number);
       const val = getVoxelAt(proj, spriteIdx, layer, row, col);
@@ -1439,7 +1406,7 @@ function handleEditorCanvasClick(ndcX, ndcY) {
     return;
   }
 
-  if (state.editorTool === EditorTool.Erase) {
+  if (activeTool === EditorTool.Erase) {
     if (hit && hit.voxelKey) {
       const [layer, row, col] = hit.voxelKey.split(',').map(Number);
       editHistory.push(proj);
@@ -1452,7 +1419,7 @@ function handleEditorCanvasClick(ndcX, ndcY) {
     return;
   }
 
-  if (state.editorTool === EditorTool.Paint) {
+  if (activeTool === EditorTool.Paint) {
     if (hit && hit.voxelKey) {
       const [layer, row, col] = hit.voxelKey.split(',').map(Number);
       editHistory.push(proj);
@@ -1465,7 +1432,7 @@ function handleEditorCanvasClick(ndcX, ndcY) {
     return;
   }
 
-  if (state.editorTool === EditorTool.Add) {
+  if (activeTool === EditorTool.Add) {
     if (hit && hit.voxelKey) {
       const adj = computeAdjacentCellFromHit(hit);
       if (!adj) return;
@@ -1506,6 +1473,91 @@ function bindUIEvents() {
     if (state.appMode !== 'editor') enterEditorMode();
   });
 
+  const setManualOpen = (open) => {
+    manualModal.hidden = !open;
+    manualBtn.classList.toggle('is-active', open);
+    manualBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      manualContent.scrollTop = 0;
+      closeManualBtn.focus();
+    } else {
+      manualBtn.focus();
+    }
+  };
+
+  manualBtn.addEventListener('click', () => {
+    setManualOpen(manualModal.hidden);
+  });
+
+  closeManualBtn.addEventListener('click', () => {
+    setManualOpen(false);
+  });
+
+  manualModal.addEventListener('click', (e) => {
+    if (e.target === manualModal) {
+      setManualOpen(false);
+    }
+  });
+
+  const MANUAL_LANG_KEY = 'air_engine_manual_lang';
+  const applyManualLang = (lang, persist = false) => {
+    const normalized = lang === 'en' ? 'en' : 'es';
+    manualModal.dataset.lang = normalized;
+    manualLangButtons.forEach((btn) => {
+      const active = btn.dataset.manualLang === normalized;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    if (persist) {
+      try {
+        localStorage.setItem(MANUAL_LANG_KEY, normalized);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
+
+  try {
+    applyManualLang(localStorage.getItem(MANUAL_LANG_KEY) || 'es', false);
+  } catch {
+    applyManualLang('es', false);
+  }
+
+  manualLangButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyManualLang(btn.dataset.manualLang, true);
+    });
+  });
+
+  manualNavLinks.forEach((link) => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const targetId = link.getAttribute('href')?.slice(1);
+      const targetEl = targetId ? document.getElementById(targetId) : null;
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      manualNavLinks.forEach((el) => el.classList.toggle('is-active', el === link));
+    });
+  });
+
+  copyCodeButtons.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const codeEl = btn.parentElement?.querySelector('code');
+      if (!codeEl) return;
+      const isEn = Boolean(btn.closest('[data-i18n="en"]')) || manualModal.dataset.lang === 'en';
+      try {
+        await navigator.clipboard.writeText(codeEl.textContent || '');
+        btn.textContent = isEn ? 'Copied' : 'Copiado';
+      } catch {
+        btn.textContent = 'Error';
+      }
+      window.setTimeout(() => {
+        btn.textContent = isEn ? 'Copy' : 'Copiar';
+      }, 1400);
+    });
+  });
+
   cloneToEditorBtn.addEventListener('click', () => {
     cloneCurrentPresetToEditor();
   });
@@ -1539,7 +1591,7 @@ function bindUIEvents() {
     const savedOnlyCount = state.savedProjects.filter((p) => !p.isDraft).length;
     state.editorProject = createEmptyProject({
       name: `Model ${savedOnlyCount + 1}`,
-      gridSize: state.editorProject.gridSize || 12,
+      gridSize: state.editorProject.gridSize || 24,
     });
     state.editorDirty = false;
     state.animIndex = 0;
@@ -1606,17 +1658,6 @@ function bindUIEvents() {
     syncInspectorFromUnifiedProject(state.editorProject);
     markEditorDirty();
     rebuildEditorModel({ frameCamera: false, fastBuild: false });
-  });
-
-  gridSizeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const nextSize = Number(btn.dataset.grid);
-      if (nextSize === state.editorProject.gridSize) return;
-      editHistory.push(state.editorProject);
-      resizeProjectGrid(state.editorProject, nextSize);
-      markEditorDirty();
-      rebuildEditorModel({ frameCamera: true, fastBuild: false });
-    });
   });
 
   // Color Palette
@@ -1727,21 +1768,6 @@ function bindUIEvents() {
     markEditorDirty();
   });
 
-  // Transform (unified JSON)
-  const onTransformInput = () => {
-    const t = state.editorProject.transform;
-    t.scale = Number(sliderTransformScale.value);
-    t.rotation.x = Number(sliderRotX.value) * RADIAN;
-    t.rotation.y = Number(sliderRotY.value) * RADIAN;
-    t.rotation.z = Number(sliderRotZ.value) * RADIAN;
-    markEditorDirty();
-    rebuildEditorModel({ frameCamera: false, fastBuild: true });
-  };
-  sliderTransformScale.addEventListener('input', onTransformInput);
-  sliderRotX.addEventListener('input', onTransformInput);
-  sliderRotY.addEventListener('input', onTransformInput);
-  sliderRotZ.addEventListener('input', onTransformInput);
-
   // Geometry Preset & Round Type
   geometryButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1772,7 +1798,7 @@ function bindUIEvents() {
           const presetBlock =
             state.geometryMode === 'raw'
               ? RAW_VOXEL_PRESET
-              : GEOMETRY_PRESETS[Number(state.geometryMode)] || GEOMETRY_PRESETS[2];
+              : GEOMETRY_PRESETS[Number(state.geometryMode)] || GEOMETRY_PRESETS[1];
           state.editorProject.geometry = {
             preset: state.geometryMode,
             roundType: state.roundType,
@@ -1872,16 +1898,6 @@ function bindUIEvents() {
     btn.addEventListener('click', () => {
       state.resFactor = Number(btn.dataset.res);
       renderer.setResFactor(state.resFactor);
-      updateActiveButtons();
-    });
-  });
-
-  groundButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.showGround = btn.dataset.ground === 'on';
-      if (groundMesh) {
-        groundMesh.visible = state.showGround;
-      }
       updateActiveButtons();
     });
   });
@@ -2005,8 +2021,12 @@ function bindUIEvents() {
     if (!pickPointerStart) return;
     const start = pickPointerStart;
     pickPointerStart = null;
-    if (start.button !== 0 || start.shiftKey) return;
+    if (start.shiftKey) return;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 5) return;
+
+    const isLeftClick = start.button === 0;
+    const isRightClick = start.button === 2;
+    if (!isLeftClick && !isRightClick) return;
 
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
@@ -2014,11 +2034,11 @@ function bindUIEvents() {
     const ndcY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
 
     if (state.appMode === 'editor') {
-      handleEditorCanvasClick(ndcX, ndcY);
+      handleEditorCanvasClick(ndcX, ndcY, isRightClick ? EditorTool.Erase : state.editorTool);
       return;
     }
 
-    if (!state.pickMode) return;
+    if (!isLeftClick || !state.pickMode) return;
     const visibleMeshes = modelMeshes.filter((m) => m && m.visible !== false);
     if (visibleMeshes.length === 0) return;
 
@@ -2032,7 +2052,12 @@ function bindUIEvents() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (state.appMode !== 'editor') return;
+    if (e.key === 'Escape' && !manualModal.hidden) {
+      e.preventDefault();
+      setManualOpen(false);
+      return;
+    }
+    if (state.appMode !== 'editor' || !manualModal.hidden) return;
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -2115,10 +2140,140 @@ function bindUIEvents() {
     }
   });
 
+  const PANEL_HEIGHT_KEY = 'air_engine_panel_height';
+  const PANEL_MOBILE_HEIGHT_KEY = 'air_engine_panel_mobile_height';
+  const MIN_PANEL_HEIGHT = 180;
+  const MIN_MOBILE_HEIGHT = 140;
+  const isMobileViewport = () => window.innerWidth <= 720;
+  const getMaxPanelHeight = () => Math.max(MIN_PANEL_HEIGHT, window.innerHeight - 72);
+  const getMaxMobileHeight = () =>
+    Math.max(MIN_MOBILE_HEIGHT, Math.round(window.innerHeight * 0.82));
+
+  const applyPanelHeight = (h, persist = false) => {
+    if (isMobileViewport()) {
+      const clamped = Math.round(Math.max(MIN_MOBILE_HEIGHT, Math.min(getMaxMobileHeight(), h)));
+      document.documentElement.style.setProperty('--panel-mobile-height', `${clamped}px`);
+      if (persist) {
+        try {
+          localStorage.setItem(PANEL_MOBILE_HEIGHT_KEY, String(clamped));
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return clamped;
+    }
+    const clamped = Math.round(Math.max(MIN_PANEL_HEIGHT, Math.min(getMaxPanelHeight(), h)));
+    document.documentElement.style.setProperty('--panel-height', `${clamped}px`);
+    if (persist) {
+      try {
+        localStorage.setItem(PANEL_HEIGHT_KEY, String(clamped));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return clamped;
+  };
+
+  const resetPanelHeight = () => {
+    if (isMobileViewport()) {
+      document.documentElement.style.removeProperty('--panel-mobile-height');
+      try {
+        localStorage.removeItem(PANEL_MOBILE_HEIGHT_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    } else {
+      document.documentElement.style.removeProperty('--panel-height');
+      try {
+        localStorage.removeItem(PANEL_HEIGHT_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
+
+  try {
+    const savedDesktopH = Number(localStorage.getItem(PANEL_HEIGHT_KEY));
+    if (Number.isFinite(savedDesktopH) && savedDesktopH >= MIN_PANEL_HEIGHT) {
+      const clampedDesktop = Math.round(
+        Math.max(MIN_PANEL_HEIGHT, Math.min(getMaxPanelHeight(), savedDesktopH))
+      );
+      document.documentElement.style.setProperty('--panel-height', `${clampedDesktop}px`);
+    }
+    const savedMobileH = Number(localStorage.getItem(PANEL_MOBILE_HEIGHT_KEY));
+    if (Number.isFinite(savedMobileH) && savedMobileH >= MIN_MOBILE_HEIGHT) {
+      const clampedMobile = Math.round(
+        Math.max(MIN_MOBILE_HEIGHT, Math.min(getMaxMobileHeight(), savedMobileH))
+      );
+      document.documentElement.style.setProperty('--panel-mobile-height', `${clampedMobile}px`);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  let heightResizeDrag = null;
+  panelResizeHeightHandle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || inspectorContainer.classList.contains('is-collapsed')) return;
+    e.preventDefault();
+    const rect = inspectorContainer.getBoundingClientRect();
+    heightResizeDrag = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startHeight: rect.height,
+      mobile: isMobileViewport(),
+    };
+    inspectorContainer.classList.add('is-resizing');
+    panelResizeHeightHandle.setPointerCapture(e.pointerId);
+  });
+
+  panelResizeHeightHandle.addEventListener('pointermove', (e) => {
+    if (!heightResizeDrag || e.pointerId !== heightResizeDrag.pointerId) return;
+    const delta = heightResizeDrag.mobile
+      ? heightResizeDrag.startY - e.clientY
+      : e.clientY - heightResizeDrag.startY;
+    applyPanelHeight(heightResizeDrag.startHeight + delta, false);
+  });
+
+  const endHeightResizeDrag = (e) => {
+    if (!heightResizeDrag || e.pointerId !== heightResizeDrag.pointerId) return;
+    const delta = heightResizeDrag.mobile
+      ? heightResizeDrag.startY - e.clientY
+      : e.clientY - heightResizeDrag.startY;
+    applyPanelHeight(heightResizeDrag.startHeight + delta, true);
+    heightResizeDrag = null;
+    inspectorContainer.classList.remove('is-resizing');
+  };
+
+  panelResizeHeightHandle.addEventListener('pointerup', endHeightResizeDrag);
+  panelResizeHeightHandle.addEventListener('pointercancel', endHeightResizeDrag);
+  panelResizeHeightHandle.addEventListener('dblclick', resetPanelHeight);
+  panelResizeHeightHandle.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const curr = inspectorContainer.getBoundingClientRect().height;
+      const step = isMobileViewport()
+        ? e.key === 'ArrowUp'
+          ? 16
+          : -16
+        : e.key === 'ArrowDown'
+          ? 16
+          : -16;
+      applyPanelHeight(curr + step, true);
+    }
+  });
+
   window.addEventListener('resize', () => {
     const curr = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width'));
     if (Number.isFinite(curr)) {
       applyPanelWidth(curr, false);
+    }
+    const currH = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        isMobileViewport() ? '--panel-mobile-height' : '--panel-height'
+      )
+    );
+    if (Number.isFinite(currH)) {
+      applyPanelHeight(currH, false);
     }
     if (!renderer || !camera) return;
     renderer.resize();

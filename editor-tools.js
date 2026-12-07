@@ -29,10 +29,10 @@ export function createBlankLayer(gridSize) {
 export function createEmptyProject({
   id = `proj_${Date.now()}`,
   name = 'New Voxel Model',
-  gridSize = 12,
+  gridSize = 24,
   starterCube = true,
 } = {}) {
-  const gSize = Math.max(4, Math.min(32, Math.round(Number(gridSize) || 12)));
+  const gSize = Math.max(4, Math.min(32, Math.round(Number(gridSize) || 24)));
   const layer = createBlankLayer(gSize);
   if (starterCube) {
     const row = gSize - 1;
@@ -47,9 +47,9 @@ export function createEmptyProject({
     colorList: ['#38bdf8', '#f59e0b', '#ef4444', '#22c55e', '#f8fafc', '#475569'],
     sprites: [[layer]],
     geometry: {
-      preset: 2,
+      preset: 1,
       roundType: RoundType.Edges,
-      ...GEOMETRY_PRESETS[2],
+      ...GEOMETRY_PRESETS[1],
     },
     material: {
       preset: MaterialType.Plastic,
@@ -79,7 +79,7 @@ export function createEmptyProject({
 
 export function normalizeUnifiedProject(rawJson, fallbackPreset = null) {
   const src = structuredClone(rawJson || {});
-  const gSize = Math.max(1, Math.round(Number(src.gridSize) || 12));
+  const gSize = Math.max(1, Math.round(Number(src.gridSize) || 24));
   const colorList = Array.isArray(src.colorList) && src.colorList.length > 0
     ? src.colorList.map((c) => String(c))
     : ['#38bdf8'];
@@ -222,7 +222,7 @@ export class VoxelEditHistory {
 }
 
 export function resizeProjectGrid(project, newGridSize) {
-  const targetSize = Math.max(4, Math.min(32, Math.round(Number(newGridSize) || 12)));
+  const targetSize = Math.max(4, Math.min(32, Math.round(Number(newGridSize) || 24)));
   const oldSize = project.gridSize;
   if (targetSize === oldSize) return;
 

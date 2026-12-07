@@ -24,9 +24,12 @@
 
     <header class="top-bar">
       <div class="brand-title">Air Engine</div>
-      <div class="segmented-row mode-switch" role="group" aria-label="Workspace mode">
-        <button id="modeViewerBtn" type="button" class="seg-btn is-active" aria-pressed="true">Viewer</button>
-        <button id="modeEditorBtn" type="button" class="seg-btn" aria-pressed="false">Editor</button>
+      <div class="top-bar-nav">
+        <div class="segmented-row mode-switch" role="group" aria-label="Workspace mode">
+          <button id="modeViewerBtn" type="button" class="seg-btn is-active" aria-pressed="true">Viewer</button>
+          <button id="modeEditorBtn" type="button" class="seg-btn" aria-pressed="false">Editor</button>
+        </div>
+        <button id="manualBtn" type="button" class="toolbar-btn" aria-haspopup="dialog" aria-controls="manualModal" aria-expanded="false">Manual</button>
       </div>
     </header>
 
@@ -48,7 +51,16 @@
         aria-orientation="vertical"
         aria-label="Resize panel width"
         tabindex="0"
-        title="Drag to resize panel (double-click to reset)"
+        title="Drag to resize panel width (double-click to reset)"
+      ></div>
+      <div
+        id="panelResizeHeightHandle"
+        class="panel-resize-handle-y"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize panel height"
+        tabindex="0"
+        title="Drag to resize panel height (double-click to reset)"
       ></div>
       <aside id="inspectorPanel" class="inspector-panel" aria-label="Model &amp; Engine Inspector">
         <section id="viewerModelSection" class="inspector-section">
@@ -134,15 +146,6 @@
           <button type="button" class="seg-btn" data-tool="eyedropper">Pick</button>
           <button type="button" class="seg-btn" data-tool="light">Light</button>
         </div>
-        <div class="control-row">
-          <span class="control-label">Grid Size</span>
-          <div class="segmented-row segmented-compact" role="group" aria-label="Voxel grid size">
-            <button type="button" class="seg-btn" data-grid="8">8</button>
-            <button type="button" class="seg-btn" data-grid="12">12</button>
-            <button type="button" class="seg-btn" data-grid="16">16</button>
-            <button type="button" class="seg-btn" data-grid="24">24</button>
-          </div>
-        </div>
       </section>
 
       <section id="editorPaletteSection" class="inspector-section" hidden>
@@ -216,28 +219,6 @@
         </div>
       </section>
 
-      <section id="editorTransformSection" class="inspector-section" hidden>
-        <h2 class="section-title">Transform (Unified JSON)</h2>
-        <div class="custom-sliders transform-sliders">
-          <label class="slider-row">
-            <span class="slider-label">Scale <span id="valTransformScale" class="mono-num">1.00</span></span>
-            <input id="sliderTransformScale" type="range" min="0.2" max="5" step="0.1" value="1" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Rot X <span id="valRotX" class="mono-num">0°</span></span>
-            <input id="sliderRotX" type="range" min="-180" max="180" step="15" value="0" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Rot Y <span id="valRotY" class="mono-num">0°</span></span>
-            <input id="sliderRotY" type="range" min="-180" max="180" step="15" value="0" />
-          </label>
-          <label class="slider-row">
-            <span class="slider-label">Rot Z <span id="valRotZ" class="mono-num">0°</span></span>
-            <input id="sliderRotZ" type="range" min="-180" max="180" step="15" value="0" />
-          </label>
-        </div>
-      </section>
-
       <section id="animSection" class="inspector-section" hidden>
         <div class="section-header">
           <h2 class="section-title">Sprite Frames</h2>
@@ -251,12 +232,10 @@
 
       <section id="editorGeometrySection" class="inspector-section" hidden>
         <h2 class="section-title">Geometry Preset</h2>
-        <div class="segmented-grid-7" role="group" aria-label="Geometry preset">
+        <div class="segmented-grid-5" role="group" aria-label="Geometry preset">
           <button type="button" class="seg-btn" data-geom="1">1</button>
-          <button type="button" class="seg-btn" data-geom="2">2</button>
           <button type="button" class="seg-btn" data-geom="3">3</button>
           <button type="button" class="seg-btn" data-geom="4">4</button>
-          <button type="button" class="seg-btn" data-geom="5">5</button>
           <button type="button" class="seg-btn" data-geom="raw">Raw</button>
           <button type="button" class="seg-btn" data-geom="custom">Custom</button>
         </div>
@@ -305,7 +284,6 @@
         <div class="segmented-row" role="group" aria-label="Round type">
           <button type="button" class="seg-btn" data-round="edges">Edges</button>
           <button type="button" class="seg-btn" data-round="faces">Faces</button>
-          <button type="button" class="seg-btn" data-round="invertedFaces">Inverted</button>
         </div>
       </section>
 
@@ -357,18 +335,11 @@
           </div>
         </div>
         <div class="control-row">
-          <span class="control-label">Resolución</span>
-          <div class="segmented-row segmented-compact" role="group" aria-label="Resolución de renderizado">
+          <span class="control-label">Resolution</span>
+          <div class="segmented-row segmented-compact" role="group" aria-label="Render resolution">
             <button type="button" class="seg-btn" data-res="1">1x</button>
             <button type="button" class="seg-btn" data-res="2">2x</button>
             <button type="button" class="seg-btn" data-res="3">3x</button>
-          </div>
-        </div>
-        <div class="control-row">
-          <span class="control-label">Ground</span>
-          <div class="segmented-row segmented-compact" role="group" aria-label="Studio ground plane">
-            <button type="button" class="seg-btn" data-ground="on">On</button>
-            <button type="button" class="seg-btn" data-ground="off">Off</button>
           </div>
         </div>
         <div class="custom-sliders">
@@ -398,6 +369,748 @@
 
     <div id="errorOverlay" class="state-overlay" hidden role="alert">
       <p id="errorMessage">WebGL2 context unavailable.</p>
+    </div>
+
+    <div id="manualModal" class="manual-backdrop" data-lang="es" hidden role="dialog" aria-modal="true" aria-labelledby="manualModalTitle">
+      <div class="manual-dialog">
+        <header class="manual-header">
+          <div>
+            <h2 id="manualModalTitle" class="manual-title">
+              <span data-i18n="es">Air Engine — Manual y Referencia de API</span>
+              <span data-i18n="en">Air Engine — Manual &amp; API Reference</span>
+            </h2>
+            <p class="manual-subtitle">
+              <span data-i18n="es">Autor: Richard Diez · Motor WebGL2 modular en ES Modules sin dependencias externas</span>
+              <span data-i18n="en">Author: Richard Diez · Modular WebGL2 ES Modules engine with zero external dependencies</span>
+            </p>
+          </div>
+          <div class="manual-header-actions">
+            <div class="segmented-row manual-lang-switch" role="group" aria-label="Manual language">
+              <button type="button" class="seg-btn is-active" data-manual-lang="es" aria-pressed="true">ES</button>
+              <button type="button" class="seg-btn" data-manual-lang="en" aria-pressed="false">EN</button>
+            </div>
+            <button id="closeManualBtn" type="button" class="toolbar-btn" aria-label="Close manual">
+              <span data-i18n="es">Cerrar</span>
+              <span data-i18n="en">Close</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="manual-body">
+          <nav class="manual-nav" aria-label="Manual sections">
+            <a href="#doc-controls" class="manual-nav-link is-active">
+              <span data-i18n="es">1. Mouse y Atajos</span>
+              <span data-i18n="en">1. Mouse &amp; Shortcuts</span>
+            </a>
+            <a href="#doc-tools" class="manual-nav-link">
+              <span data-i18n="es">2. Panel y Herramientas</span>
+              <span data-i18n="en">2. Panel &amp; Tools</span>
+            </a>
+            <a href="#doc-overview" class="manual-nav-link">
+              <span data-i18n="es">3. Arquitectura</span>
+              <span data-i18n="en">3. Architecture</span>
+            </a>
+            <a href="#doc-cloudflare" class="manual-nav-link">
+              <span data-i18n="es">4. Uso Externo / CDN</span>
+              <span data-i18n="en">4. External / CDN</span>
+            </a>
+            <a href="#doc-quickstart" class="manual-nav-link">
+              <span data-i18n="es">5. Inicio Rápido</span>
+              <span data-i18n="en">5. Quick Start</span>
+            </a>
+            <a href="#doc-renderer" class="manual-nav-link">
+              <span data-i18n="es">6. VoxelRenderer</span>
+              <span data-i18n="en">6. VoxelRenderer</span>
+            </a>
+            <a href="#doc-scene" class="manual-nav-link">
+              <span data-i18n="es">7. Escena y Cámara</span>
+              <span data-i18n="en">7. Scene &amp; Camera</span>
+            </a>
+            <a href="#doc-loader" class="manual-nav-link">
+              <span data-i18n="es">8. Loader y JSON</span>
+              <span data-i18n="en">8. Loader &amp; JSON</span>
+            </a>
+            <a href="#doc-lights" class="manual-nav-link">
+              <span data-i18n="es">9. Luces y Glow</span>
+              <span data-i18n="en">9. Lights &amp; Glow</span>
+            </a>
+            <a href="#doc-presets" class="manual-nav-link">
+              <span data-i18n="es">10. Presets y DB</span>
+              <span data-i18n="en">10. Presets &amp; DB</span>
+            </a>
+          </nav>
+
+          <div id="manualContent" class="manual-content">
+            <section id="doc-controls" class="manual-section">
+              <div data-i18n="es">
+                <h3>1. Uso del Mouse, Interfaz y Atajos</h3>
+                <p>
+                  Navega en 3D y edita vóxeles directamente sobre el lienzo sin cambiar constantemente de herramienta:
+                </p>
+                <div class="manual-table-wrap">
+                  <table class="manual-table">
+                    <thead>
+                      <tr>
+                        <th>Acción / Entrada</th>
+                        <th>Comportamiento</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>Arrastrar clic izquierdo</strong></td>
+                        <td>Orbita la cámara alrededor del modelo (en Viewer y Editor).</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Rueda del mouse / Pellizco</strong></td>
+                        <td>Acerca o aleja el zoom de la cámara.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Arrastrar clic derecho</strong> (o <code>Shift</code> + arrastrar)</td>
+                        <td>Desplaza (pan) el centro de la cámara lateral y verticalmente.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Clic izquierdo</strong> (sin arrastrar)</td>
+                        <td>En <strong>Editor</strong> ejecuta la herramienta activa (<code>+ Cube</code>, <code>Paint</code>, <code>Erase</code>, <code>Pick</code> o <code>Light</code>). En <strong>Viewer</strong> marca o desmarca cubos emisivos cuando <code>Pick Cubes</code> está activo.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Clic derecho</strong> (sin arrastrar, en Editor)</td>
+                        <td>Actúa como <strong>Erase</strong> al instante sobre el vóxel apuntado, sin cambiar tu herramienta seleccionada.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Bordes del panel lateral</strong></td>
+                        <td>Arrastra el borde izquierdo para ajustar el ancho y el borde inferior (o superior en pantalla vertical) para ajustar la altura. Doble clic restablece el tamaño original; la pestaña <code>›</code> oculta o muestra el panel.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Teclado</strong></td>
+                        <td><code>Ctrl/Cmd + Z</code> deshace, <code>Ctrl/Cmd + Y</code> o <code>Ctrl/Cmd + Shift + Z</code> rehace (en Editor), y <code>Esc</code> cierra este manual.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div data-i18n="en">
+                <h3>1. Mouse Controls, UI &amp; Shortcuts</h3>
+                <p>
+                  Navigate in 3D and edit voxels directly on the canvas without constantly switching modes:
+                </p>
+                <div class="manual-table-wrap">
+                  <table class="manual-table">
+                    <thead>
+                      <tr>
+                        <th>Input / Action</th>
+                        <th>Behavior</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>Left-click + Drag</strong></td>
+                        <td>Orbits the camera around the model (in both Viewer and Editor).</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Mouse Wheel / Pinch</strong></td>
+                        <td>Zooms the camera in and out.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Right-click + Drag</strong> (or <code>Shift</code> + Drag)</td>
+                        <td>Pans the camera target horizontally and vertically.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Left-click</strong> (without dragging)</td>
+                        <td>In <strong>Editor</strong>, applies the active tool (<code>+ Cube</code>, <code>Paint</code>, <code>Erase</code>, <code>Pick</code>, or <code>Light</code>). In <strong>Viewer</strong>, toggles glowing voxels when <code>Pick Cubes</code> is enabled.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Right-click</strong> (without dragging, in Editor)</td>
+                        <td>Triggers <strong>Erase</strong> immediately on the clicked voxel without changing your active tool.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Side Panel Handles</strong></td>
+                        <td>Drag the left edge to resize width and the bottom edge (or top edge on vertical screens) to resize height. Double-click resets size; the <code>›</code> tab collapses or expands the panel.</td>
+                      </tr>
+                      <tr>
+                        <td><strong>Keyboard</strong></td>
+                        <td><code>Ctrl/Cmd + Z</code> undoes, <code>Ctrl/Cmd + Y</code> or <code>Ctrl/Cmd + Shift + Z</code> redoes (in Editor), and <code>Esc</code> closes this manual.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section id="doc-tools" class="manual-section">
+              <div data-i18n="es">
+                <h3>2. Herramientas del Panel (Viewer y Editor)</h3>
+                <p>
+                  La barra superior permite alternar entre <strong>Viewer</strong> (visualización de catálogo y modelos guardados), <strong>Editor</strong> (creación y edición sobre grilla de 24×24 con autoguardado temporal automático) y este <strong>Manual</strong>.
+                </p>
+                <ul class="manual-list">
+                  <li><strong>Model y Camera (Viewer)</strong>: Selector de modelos integrados o guardados en IndexedDB, lectura de <code>Preset Scale</code>, botón <code>Edit Copy / Edit Project</code> para abrir una copia en el Editor, y controles de cámara <code>Auto-Orbit</code> y <code>Reset View</code>. Si el modelo tiene animación, aparece <strong>Sprite Frames</strong> (<code>Play/Pause</code> y <code>Next Frame</code>).</li>
+                  <li><strong>Animation Frames (Editor)</strong>: Muestra chips por cada frame (<code>1, 2...</code>), botones <code>+ Blank</code> (frame vacío), <code>Duplicate</code> (clona el frame y sus luces), <code>Delete</code>, <code>Play/Pause</code> y deslizador <code>Speed (ms)</code> (40–500 ms).</li>
+                  <li><strong>Project (IndexedDB)</strong>: Campo de nombre, <code>New</code> (proyecto vacío de 24×24), <code>Save</code> (guarda en IndexedDB y limpia el borrador), <code>Import</code> (carga un <code>.json</code>), <code>Export</code> (descarga el JSON unificado completo) y lista de proyectos locales con <code>Open</code> / <code>Del</code>.</li>
+                  <li><strong>Editor Tools</strong>: <code>Reset View</code>, <code>Undo</code>, <code>Redo</code> y las 5 herramientas sobre el lienzo:
+                    <code>+ Cube</code> agrega un vóxel sobre la grilla del suelo o pegado a la cara tocada;
+                    <code>Paint</code> repinta un vóxel existente con el color activo;
+                    <code>Erase</code> elimina el vóxel tocado;
+                    <code>Pick</code> toma el color de un vóxel existente y lo selecciona en la paleta;
+                    <code>Light</code> marca o desmarca un vóxel como fuente de luz puntual emisiva.</li>
+                  <li><strong>Color Palette</strong>: Selector visual + código hexadecimal, muestras de color del proyecto, <code>+ Add Color</code> (agrega el color al final), <code>Apply</code> (reemplaza el color seleccionado en todos los vóxeles que lo usen) y <code>Delete</code> (elimina la muestra y borra los vóxeles de ese índice).</li>
+                  <li><strong>Voxel Lights</strong>: Botón <code>Pick Cubes</code> (activa el modo <code>Light</code> en Editor o selección de cubos emisivos en Viewer), <code>Clear</code>, <code>Light Color</code>, <code>Intensity</code>, <code>Distance</code>, <code>Decay</code>, <code>Emissive</code> y <strong>Glow Mode</strong> (<code>Off</code> / <code>Glow</code> con controles de <code>Frequency</code> en Hz y <code>Glow Power</code> para pulso incandescente).</li>
+                  <li><strong>Geometry Preset y Round Type</strong>: Presets <code>1</code>, <code>3</code>, <code>4</code>, <code>Raw</code> (cubos rectos sin redondeo) y <code>Custom</code> (deslizadores de <code>Subdivisions</code>, <code>Rounding</code>, <code>Bulge</code> y <code>Spacing</code>), junto con tipo de redondeo <code>Edges</code> o <code>Faces</code>.</li>
+                  <li><strong>Material</strong>: Acabados <code>Plastic</code>, <code>Metal</code>, <code>Matte</code> o <code>Custom</code> (<code>Ambient</code>, <code>Diffuse</code>, <code>Specular</code>, <code>Shininess</code>).</li>
+                  <li><strong>Renderer</strong>: Modo de iluminación <code>Vertex</code> o <code>Pixel</code>, resolución de sombras <code>Shadows</code> (<code>Off</code>, <code>1024</code>, <code>2048</code>, <code>4096</code>), factor interno <code>Resolution</code> (<code>1x</code>, <code>2x</code>, <code>3x</code>), intensidad solar <code>Scene Sun</code> y conteo en vivo de <code>Vertices</code> y <code>Triangles</code>.</li>
+                </ul>
+              </div>
+
+              <div data-i18n="en">
+                <h3>2. Panel Sections &amp; Tools (Viewer &amp; Editor)</h3>
+                <p>
+                  The top bar switches between <strong>Viewer</strong> (browse built-in presets and saved models), <strong>Editor</strong> (create and edit on a 24×24 grid with automatic draft saving), and this <strong>Manual</strong>.
+                </p>
+                <ul class="manual-list">
+                  <li><strong>Model &amp; Camera (Viewer)</strong>: Dropdown for built-in presets and IndexedDB models, <code>Preset Scale</code> readout, <code>Edit Copy / Edit Project</code> button to open an editable copy, and <code>Auto-Orbit</code> / <code>Reset View</code> camera toggles. Multi-frame models also show <strong>Sprite Frames</strong> (<code>Play/Pause</code> and <code>Next Frame</code>).</li>
+                  <li><strong>Animation Frames (Editor)</strong>: Frame selector chips (<code>1, 2...</code>), <code>+ Blank</code> (add empty frame), <code>Duplicate</code> (clones active frame and its lights), <code>Delete</code>, <code>Play/Pause</code>, and <code>Speed (ms)</code> slider (40–500 ms).</li>
+                  <li><strong>Project (IndexedDB)</strong>: Project name field, <code>New</code> (blank 24×24 model), <code>Save</code> (stores permanently in IndexedDB and clears draft), <code>Import</code> (load <code>.json</code>), <code>Export</code> (download unified JSON), and saved projects list with <code>Open</code> / <code>Del</code>.</li>
+                  <li><strong>Editor Tools</strong>: <code>Reset View</code>, <code>Undo</code>, <code>Redo</code>, plus the 5 canvas tools:
+                    <code>+ Cube</code> places a voxel on the floor grid or adjacent to the clicked face;
+                    <code>Paint</code> recolors an existing voxel with the active swatch;
+                    <code>Erase</code> deletes the clicked voxel;
+                    <code>Pick</code> samples the color of an existing voxel into the active palette slot;
+                    <code>Light</code> toggles a voxel as an emissive point-light source.</li>
+                  <li><strong>Color Palette</strong>: Color picker + hex readout, project swatches, <code>+ Add Color</code> (appends a new color), <code>Apply</code> (updates the active swatch across existing voxels), and <code>Delete</code> (removes the swatch and clears voxels using it).</li>
+                  <li><strong>Voxel Lights</strong>: <code>Pick Cubes</code> button (toggles Light tool in Editor or light picking in Viewer), <code>Clear</code>, <code>Light Color</code>, <code>Intensity</code>, <code>Distance</code>, <code>Decay</code>, <code>Emissive</code>, and <strong>Glow Mode</strong> (<code>Off</code> / <code>Glow</code> with <code>Frequency</code> in Hz and <code>Glow Power</code> sliders for incandescent pulsing).</li>
+                  <li><strong>Geometry Preset &amp; Round Type</strong>: Presets <code>1</code>, <code>3</code>, <code>4</code>, <code>Raw</code> (sharp unrounded voxels), and <code>Custom</code> (<code>Subdivisions</code>, <code>Rounding</code>, <code>Bulge</code>, <code>Spacing</code> sliders), plus <code>Edges</code> or <code>Faces</code> rounding style.</li>
+                  <li><strong>Material</strong>: Surface presets <code>Plastic</code>, <code>Metal</code>, <code>Matte</code>, or <code>Custom</code> (<code>Ambient</code>, <code>Diffuse</code>, <code>Specular</code>, <code>Shininess</code>).</li>
+                  <li><strong>Renderer</strong>: <code>Lighting</code> mode (<code>Vertex</code> / <code>Pixel</code>), <code>Shadows</code> map resolution (<code>Off</code>, <code>1024</code>, <code>2048</code>, <code>4096</code>), internal <code>Resolution</code> scale (<code>1x</code>, <code>2x</code>, <code>3x</code>), <code>Scene Sun</code> directional intensity slider, and live <code>Vertices</code> / <code>Triangles</code> footer stats.</li>
+                </ul>
+              </div>
+            </section>
+
+            <section id="doc-overview" class="manual-section">
+              <div data-i18n="es">
+                <h3>3. Arquitectura y Módulos</h3>
+                <p>
+                  <strong>Air Engine</strong> es un motor gráfico WebGL2 (GLSL ES 3.00) con API estilo Three.js para renderizar modelos voxelizados, sombras PCF, iluminación Blinn-Phong (<code>vertex</code> / <code>pixel</code>), luces puntuales dinámicas con modo <strong>Glow</strong> y edición en el navegador. Todo el motor vive en la carpeta <code>engine/</code> como módulos ES nativos sin compilador ni dependencias externas.
+                </p>
+                <div class="manual-table-wrap">
+                  <table class="manual-table">
+                    <thead>
+                      <tr>
+                        <th>Archivo</th>
+                        <th>Exportaciones / Responsabilidad</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><code>engine/index.js</code></td>
+                        <td>Punto de entrada público único con todas las clases, constantes y utilidades.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/renderer.js</code></td>
+                        <td><code>VoxelRenderer</code> / <code>VoxelEngine</code> (WebGL2, shadow map, Glow, iluminación).</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/scene.js</code></td>
+                        <td><code>Object3D</code>, <code>Group</code>, <code>Scene</code>, <code>PointLight</code>, <code>PerspectiveCamera</code>, <code>OrbitControls</code>, <code>Raycaster</code>.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/model-loader.js</code></td>
+                        <td><code>VoxelModelLoader</code>, carga de JSON unificado/clásico, overrides, mallas procedurales y GPU buffers.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/constants.js</code></td>
+                        <td><code>GEOMETRY_PRESETS</code>, <code>MATERIAL_PRESETS</code>, <code>MODEL_PRESETS</code>, enums <code>MaterialType</code>, <code>RoundType</code>, <code>LightingMode</code>, <code>ShadowResolution</code>.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/math.js</code></td>
+                        <td>Matrices 4x4, normales, centrado al suelo y <code>getMeshesBounds</code>.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/project-db.js</code></td>
+                        <td><code>VoxelProjectDB</code> y <code>DRAFT_ID</code> para persistencia local en IndexedDB.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div data-i18n="en">
+                <h3>3. Architecture &amp; Modules</h3>
+                <p>
+                  <strong>Air Engine</strong> is a WebGL2 (GLSL ES 3.00) graphics engine with a Three.js-style API for rendering voxelized models, PCF shadows, Blinn-Phong shading (<code>vertex</code> / <code>pixel</code>), dynamic point lights with <strong>Glow</strong> mode, and in-browser editing. The entire engine lives inside <code>engine/</code> as native ES Modules with no bundler or external dependencies.
+                </p>
+                <div class="manual-table-wrap">
+                  <table class="manual-table">
+                    <thead>
+                      <tr>
+                        <th>File</th>
+                        <th>Exports / Responsibility</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><code>engine/index.js</code></td>
+                        <td>Single public entrypoint exporting all classes, constants, and math utilities.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/renderer.js</code></td>
+                        <td><code>VoxelRenderer</code> / <code>VoxelEngine</code> (WebGL2, shadow map, Glow, lighting).</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/scene.js</code></td>
+                        <td><code>Object3D</code>, <code>Group</code>, <code>Scene</code>, <code>PointLight</code>, <code>PerspectiveCamera</code>, <code>OrbitControls</code>, <code>Raycaster</code>.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/model-loader.js</code></td>
+                        <td><code>VoxelModelLoader</code>, unified/classic JSON loading, overrides, procedural meshes, and GPU buffers.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/constants.js</code></td>
+                        <td><code>GEOMETRY_PRESETS</code>, <code>MATERIAL_PRESETS</code>, <code>MODEL_PRESETS</code>, enums <code>MaterialType</code>, <code>RoundType</code>, <code>LightingMode</code>, <code>ShadowResolution</code>.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/math.js</code></td>
+                        <td>4x4 matrices, normals, ground centering, and <code>getMeshesBounds</code>.</td>
+                      </tr>
+                      <tr>
+                        <td><code>engine/project-db.js</code></td>
+                        <td><code>VoxelProjectDB</code> and <code>DRAFT_ID</code> for local IndexedDB browser persistence.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section id="doc-cloudflare" class="manual-section">
+              <div data-i18n="es">
+                <h3>4. Usar como librería desde otros sitios (Cloudflare Pages / Estático)</h3>
+                <p>
+                  Como <code>engine/</code> usa ES Modules estándar del navegador, puedes subir este proyecto a <strong>Cloudflare Pages</strong> (u otro hosting estático) e importarlo directamente desde cualquier web externa mediante URL HTTPS, sin empaquetadores:
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copiar</button>
+                  <pre class="manual-code"><code>import {
+  VoxelRenderer,
+  Scene,
+  PerspectiveCamera,
+  OrbitControls,
+  VoxelModelLoader,
+  MaterialType,
+} from 'https://tu-sitio.pages.dev/engine/index.js';</code></pre>
+                </div>
+                <p>
+                  <strong>Requisito indispensable (CORS):</strong> Si otro dominio va a importar <code>engine/*.js</code> o hacer <code>fetch()</code> a los modelos <code>obj/*.json</code>, debes habilitar cabeceras CORS creando un archivo llamado <code>_headers</code> en la raíz que subas a Cloudflare Pages:
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copiar</button>
+                  <pre class="manual-code"><code>/engine/*
+  Access-Control-Allow-Origin: *
+
+/obj/*
+  Access-Control-Allow-Origin: *</code></pre>
+                </div>
+                <p>
+                  <strong>Nota sobre rutas JSON:</strong> Al cargar modelos desde otro dominio, pasa la URL completa (<code>https://tu-sitio.pages.dev/obj/tree.json</code>) a <code>loadJsonToProgram()</code>, o importa el objeto JSON exportado del editor usando <code>loader.loadJsonData(miJson)</code>.
+                </p>
+              </div>
+
+              <div data-i18n="en">
+                <h3>4. Using as an External Library (Cloudflare Pages / Static Hosting)</h3>
+                <p>
+                  Because <code>engine/</code> uses standard browser ES Modules, you can deploy this project to <strong>Cloudflare Pages</strong> (or any static host) and import it directly from external websites or apps via HTTPS without a build step:
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copy</button>
+                  <pre class="manual-code"><code>import {
+  VoxelRenderer,
+  Scene,
+  PerspectiveCamera,
+  OrbitControls,
+  VoxelModelLoader,
+  MaterialType,
+} from 'https://your-site.pages.dev/engine/index.js';</code></pre>
+                </div>
+                <p>
+                  <strong>Required CORS setup:</strong> When another origin imports <code>engine/*.js</code> or fetches <code>obj/*.json</code>, enable CORS headers by keeping a root <code>_headers</code> file on Cloudflare Pages:
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copy</button>
+                  <pre class="manual-code"><code>/engine/*
+  Access-Control-Allow-Origin: *
+
+/obj/*
+  Access-Control-Allow-Origin: *</code></pre>
+                </div>
+                <p>
+                  <strong>JSON URLs note:</strong> When loading models from another domain, pass the full URL (<code>https://your-site.pages.dev/obj/tree.json</code>) to <code>loadJsonToProgram()</code>, or pass an exported JSON object directly to <code>loader.loadJsonData(myJson)</code>.
+                </p>
+              </div>
+            </section>
+
+            <section id="doc-quickstart" class="manual-section">
+              <div data-i18n="es">
+                <h3>5. Inicio Rápido (Ejemplo completo)</h3>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copiar</button>
+                  <pre class="manual-code"><code>&lt;canvas id="canvas3d" style="width:100%;height:100vh;display:block"&gt;&lt;/canvas&gt;
+&lt;script type="module"&gt;
+  import {
+    VoxelRenderer,
+    Scene,
+    PerspectiveCamera,
+    OrbitControls,
+    VoxelModelLoader,
+    LightingMode,
+    ShadowResolution,
+    MaterialType,
+    getMeshesBounds,
+  } from './engine/index.js';
+
+  const canvas = document.getElementById('canvas3d');
+  const renderer = new VoxelRenderer({
+    canvas,
+    resFactor: 2,
+    shadowResolution: ShadowResolution.Medium,
+    lightingMode: LightingMode.Pixel,
+  });
+
+  const scene = new Scene({ background: [0.09, 0.11, 0.14, 1.0] });
+  const camera = new PerspectiveCamera(52, canvas.clientWidth / canvas.clientHeight, 0.5, 1000);
+  const controls = new OrbitControls(camera, renderer.domElement, { autoRotate: true });
+
+  const loader = new VoxelModelLoader({ gl: renderer.gl });
+  // Carga un JSON exportado del editor (conserva geometría, material, escala y luces Glow)
+  const frames = await loader.loadJsonToProgram('./mi_modelo.json');
+  frames.forEach((m, i) =&gt; {
+    m.visible = i === 0;
+    scene.add(m);
+  });
+
+  const bounds = getMeshesBounds(frames);
+  renderer.setShadowBounds(bounds.center, bounds.radius);
+  controls.frameBounds(bounds);
+
+  window.addEventListener('resize', () =&gt; renderer.resize());
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    controls.update(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+&lt;/script&gt;</code></pre>
+                </div>
+              </div>
+
+              <div data-i18n="en">
+                <h3>5. Quick Start (Complete Example)</h3>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copy</button>
+                  <pre class="manual-code"><code>&lt;canvas id="canvas3d" style="width:100%;height:100vh;display:block"&gt;&lt;/canvas&gt;
+&lt;script type="module"&gt;
+  import {
+    VoxelRenderer,
+    Scene,
+    PerspectiveCamera,
+    OrbitControls,
+    VoxelModelLoader,
+    LightingMode,
+    ShadowResolution,
+    MaterialType,
+    getMeshesBounds,
+  } from './engine/index.js';
+
+  const canvas = document.getElementById('canvas3d');
+  const renderer = new VoxelRenderer({
+    canvas,
+    resFactor: 2,
+    shadowResolution: ShadowResolution.Medium,
+    lightingMode: LightingMode.Pixel,
+  });
+
+  const scene = new Scene({ background: [0.09, 0.11, 0.14, 1.0] });
+  const camera = new PerspectiveCamera(52, canvas.clientWidth / canvas.clientHeight, 0.5, 1000);
+  const controls = new OrbitControls(camera, renderer.domElement, { autoRotate: true });
+
+  const loader = new VoxelModelLoader({ gl: renderer.gl });
+  // Load a JSON exported from the editor (preserves geometry, material, scale, and Glow lights)
+  const frames = await loader.loadJsonToProgram('./my_model.json');
+  frames.forEach((m, i) =&gt; {
+    m.visible = i === 0;
+    scene.add(m);
+  });
+
+  const bounds = getMeshesBounds(frames);
+  renderer.setShadowBounds(bounds.center, bounds.radius);
+  controls.frameBounds(bounds);
+
+  window.addEventListener('resize', () =&gt; renderer.resize());
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    controls.update(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+&lt;/script&gt;</code></pre>
+                </div>
+              </div>
+            </section>
+
+            <section id="doc-renderer" class="manual-section">
+              <div data-i18n="es">
+                <h3>6. VoxelRenderer y VoxelEngine</h3>
+                <p>
+                  <code>VoxelRenderer</code> extiende <code>VoxelEngine</code> con constructor estilo objeto de opciones:
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copiar</button>
+                  <pre class="manual-code"><code>const renderer = new VoxelRenderer({
+  canvas,                                 // HTMLCanvasElement WebGL2 (obligatorio)
+  resFactor: 2,                           // Escala interna 1..4
+  shadowResolution: ShadowResolution.Medium, // 0, 1024, 2048 o 4096
+  lightingMode: LightingMode.Vertex,      // 'vertex' | 'pixel'
+  clearColor: [0.09, 0.11, 0.14, 1.0],    // RGBA fondo 0..1
+  near: 0.5,
+  far: 1000,
+  fov: 52,
+  lightDir: [-0.1, 1.0, 0.1],
+  lightIntensity: 1.0,
+  onContextLost: () =&gt; {},
+  onContextRestored: () =&gt; {},
+});</code></pre>
+                </div>
+                <ul class="manual-list">
+                  <li><code>renderer.domElement</code> / <code>renderer.gl</code>: Devuelve el canvas y el contexto <code>WebGL2RenderingContext</code>.</li>
+                  <li><code>renderer.render(sceneOrMeshes, camera?, options?)</code>: Renderiza un <code>Scene</code> + <code>PerspectiveCamera</code> o un array de mallas. Recolecta <code>PointLight</code>s automáticamente o vía <code>options.pointLights</code>. Acepta <code>options.time</code> (segundos) para animar el modo Glow.</li>
+                  <li><code>renderer.resize()</code> y <code>renderer.setSize(width, height)</code>: Sincronizan el framebuffer según <code>resFactor</code>.</li>
+                  <li><code>renderer.setResFactor(1..4)</code>: Cambia la resolución interna en vivo.</li>
+                  <li><code>renderer.setLightingMode(LightingMode.Vertex | LightingMode.Pixel)</code>: Cambia entre sombreado por vértice o por píxel.</li>
+                  <li><code>renderer.setShadowResolution(ShadowResolution.Off | Low | Medium | High)</code>: Activa o redimensiona el shadow map PCF.</li>
+                  <li><code>renderer.setShadowBounds(center, radius)</code>: Ajusta el volumen ortográfico de sombras al modelo.</li>
+                  <li><code>renderer.setDirectionalLight({ direction, color, ambientColor, intensity })</code>: Configura el sol global.</li>
+                  <li><code>renderer.dispose()</code>: Libera los listeners de pérdida/restauración de contexto WebGL.</li>
+                </ul>
+              </div>
+
+              <div data-i18n="en">
+                <h3>6. VoxelRenderer &amp; VoxelEngine</h3>
+                <p>
+                  <code>VoxelRenderer</code> extends <code>VoxelEngine</code> with an options-object constructor:
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copy</button>
+                  <pre class="manual-code"><code>const renderer = new VoxelRenderer({
+  canvas,                                 // WebGL2 HTMLCanvasElement (required)
+  resFactor: 2,                           // Internal resolution scale 1..4
+  shadowResolution: ShadowResolution.Medium, // 0, 1024, 2048, or 4096
+  lightingMode: LightingMode.Vertex,      // 'vertex' | 'pixel'
+  clearColor: [0.09, 0.11, 0.14, 1.0],    // Background RGBA 0..1
+  near: 0.5,
+  far: 1000,
+  fov: 52,
+  lightDir: [-0.1, 1.0, 0.1],
+  lightIntensity: 1.0,
+  onContextLost: () =&gt; {},
+  onContextRestored: () =&gt; {},
+});</code></pre>
+                </div>
+                <ul class="manual-list">
+                  <li><code>renderer.domElement</code> / <code>renderer.gl</code>: Returns the canvas element and <code>WebGL2RenderingContext</code>.</li>
+                  <li><code>renderer.render(sceneOrMeshes, camera?, options?)</code>: Renders a <code>Scene</code> + <code>PerspectiveCamera</code> or a flat array of meshes. Automatically collects <code>PointLight</code> nodes or accepts <code>options.pointLights</code> and <code>options.time</code> (seconds) for Glow animation.</li>
+                  <li><code>renderer.resize()</code> and <code>renderer.setSize(width, height)</code>: Sync the framebuffer size multiplied by <code>resFactor</code>.</li>
+                  <li><code>renderer.setResFactor(1..4)</code>: Updates internal render resolution live.</li>
+                  <li><code>renderer.setLightingMode(LightingMode.Vertex | LightingMode.Pixel)</code>: Switches between vertex and per-pixel shading.</li>
+                  <li><code>renderer.setShadowResolution(ShadowResolution.Off | Low | Medium | High)</code>: Enables or resizes the PCF shadow map.</li>
+                  <li><code>renderer.setShadowBounds(center, radius)</code>: Fits the orthographic shadow frustum around the scene.</li>
+                  <li><code>renderer.setDirectionalLight({ direction, color, ambientColor, intensity })</code>: Configures global sunlight and ambient intensity.</li>
+                  <li><code>renderer.dispose()</code>: Removes WebGL context lost/restored event listeners.</li>
+                </ul>
+              </div>
+            </section>
+
+            <section id="doc-scene" class="manual-section">
+              <div data-i18n="es">
+                <h3>7. Escena, Cámara, Controles y Raycaster</h3>
+                <ul class="manual-list">
+                  <li><strong><code>Object3D</code> / <code>Group</code> / <code>Scene({ background })</code></strong>: Métodos <code>add(...objs)</code>, <code>remove(...objs)</code>, <code>clear()</code>, <code>traverse(cb)</code>. Propiedades: <code>position</code> (<code>{x,y,z}</code>), <code>rotation</code> (<code>{x,y,z}</code> rad), <code>scale</code> (number), <code>visible</code>, <code>castShadow</code>, <code>emissive</code> (<code>[r,g,b]</code>), <code>emissiveIntensity</code>.</li>
+                  <li><strong><code>PerspectiveCamera(fov = 52, aspect = 1, near = 0.5, far = 1000)</code></strong>: Métodos <code>lookAt(x, y, z)</code>, <code>setOrbit({ yaw, pitch, distance, target })</code>, <code>updateProjectionMatrix()</code>, <code>updateViewMatrix()</code>.</li>
+                  <li><strong><code>OrbitControls(camera, domElement, options?)</code></strong>: Opciones <code>yaw</code>, <code>pitch</code>, <code>distance</code>, <code>target</code>, <code>autoRotate</code>, <code>autoRotateSpeed</code>, <code>minDistance</code>, <code>maxDistance</code>, <code>minPitch</code>, <code>maxPitch</code>. Métodos: <code>frameBounds(bounds, padding = 1.15)</code>, <code>update(dt)</code>, <code>saveState()</code>, <code>reset()</code>, <code>dispose()</code>.</li>
+                  <li><strong><code>Raycaster</code></strong>: <code>raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera)</code> seguido de <code>raycaster.intersectObjects(meshes)</code> devuelve impactos ordenados con <code>{ distance, point, localPoint, faceNormal, mesh, voxelKey, faceIndex }</code>.</li>
+                </ul>
+              </div>
+
+              <div data-i18n="en">
+                <h3>7. Scene, Camera, Controls &amp; Raycaster</h3>
+                <ul class="manual-list">
+                  <li><strong><code>Object3D</code> / <code>Group</code> / <code>Scene({ background })</code></strong>: Methods <code>add(...objs)</code>, <code>remove(...objs)</code>, <code>clear()</code>, <code>traverse(cb)</code>. Properties: <code>position</code> (<code>{x,y,z}</code>), <code>rotation</code> (<code>{x,y,z}</code> rad), <code>scale</code> (number), <code>visible</code>, <code>castShadow</code>, <code>emissive</code> (<code>[r,g,b]</code>), <code>emissiveIntensity</code>.</li>
+                  <li><strong><code>PerspectiveCamera(fov = 52, aspect = 1, near = 0.5, far = 1000)</code></strong>: Methods <code>lookAt(x, y, z)</code>, <code>setOrbit({ yaw, pitch, distance, target })</code>, <code>updateProjectionMatrix()</code>, <code>updateViewMatrix()</code>.</li>
+                  <li><strong><code>OrbitControls(camera, domElement, options?)</code></strong>: Options <code>yaw</code>, <code>pitch</code>, <code>distance</code>, <code>target</code>, <code>autoRotate</code>, <code>autoRotateSpeed</code>, <code>minDistance</code>, <code>maxDistance</code>, <code>minPitch</code>, <code>maxPitch</code>. Methods: <code>frameBounds(bounds, padding = 1.15)</code>, <code>update(dt)</code>, <code>saveState()</code>, <code>reset()</code>, <code>dispose()</code>.</li>
+                  <li><strong><code>Raycaster</code></strong>: <code>raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera)</code> followed by <code>raycaster.intersectObjects(meshes)</code> returns sorted hits with <code>{ distance, point, localPoint, faceNormal, mesh, voxelKey, faceIndex }</code>.</li>
+                </ul>
+              </div>
+            </section>
+
+            <section id="doc-loader" class="manual-section">
+              <div data-i18n="es">
+                <h3>8. VoxelModelLoader y JSON Unificado</h3>
+                <p>
+                  <code>new VoxelModelLoader({ gl, globalScale = 1 })</code> lee tanto el JSON clásico (<code>gridSize</code>, <code>colorList</code>, <code>sprites</code>) como el JSON unificado exportado por el Editor (<code>geometry</code>, <code>material</code>, <code>transform</code>, <code>animationSpeed</code>, <code>lightConfig</code>).
+                </p>
+                <ul class="manual-list">
+                  <li><code>setGeometry(1..5)</code>, <code>setRawPreset()</code>, <code>setCustomGeometry({ subdivisions, roundingFactor, bulgeAmount, cellSpacingFactor })</code> y <code>setRoundType(RoundType.Edges | Faces | InvertedFaces)</code>.</li>
+                  <li><code>loadJsonToProgram(url, materialType = null, extras = {})</code> y <code>loadJsonData(jsonObj, materialType = null, extras = {})</code>. Precedencia: <code>extras / materialType</code> &gt; bloques del JSON &gt; estado del loader.</li>
+                  <li><code>createCubeRing(...)</code>, <code>createTorusMesh(...)</code>, <code>clearMeshes()</code>, <code>disposeMesh(mesh, gl)</code>.</li>
+                </ul>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copiar</button>
+                  <pre class="manual-code"><code>// Respetar todo lo configurado en el editor:
+const meshes = loader.loadJsonData(proyectoJson);
+
+// Sobrescribir propiedades post-edición sin tocar el JSON:
+const overrideMeshes = loader.loadJsonData(proyectoJson, MaterialType.Metal, {
+  scale: 2.0,
+  rotation: { x: 0, y: Math.PI * 0.5, z: 0 },
+  geometry: { subdivisions: 10, roundingFactor: 0.2 },
+  fastBuild: false,
+});</code></pre>
+                </div>
+              </div>
+
+              <div data-i18n="en">
+                <h3>8. VoxelModelLoader &amp; Unified JSON</h3>
+                <p>
+                  <code>new VoxelModelLoader({ gl, globalScale = 1 })</code> loads both classic voxel JSON (<code>gridSize</code>, <code>colorList</code>, <code>sprites</code>) and the Editor's unified JSON (<code>geometry</code>, <code>material</code>, <code>transform</code>, <code>animationSpeed</code>, <code>lightConfig</code>).
+                </p>
+                <ul class="manual-list">
+                  <li><code>setGeometry(1..5)</code>, <code>setRawPreset()</code>, <code>setCustomGeometry({ subdivisions, roundingFactor, bulgeAmount, cellSpacingFactor })</code>, and <code>setRoundType(RoundType.Edges | Faces | InvertedFaces)</code>.</li>
+                  <li><code>loadJsonToProgram(url, materialType = null, extras = {})</code> and <code>loadJsonData(jsonObj, materialType = null, extras = {})</code>. Precedence: <code>extras / materialType</code> &gt; JSON blocks &gt; loader state.</li>
+                  <li><code>createCubeRing(...)</code>, <code>createTorusMesh(...)</code>, <code>clearMeshes()</code>, <code>disposeMesh(mesh, gl)</code>.</li>
+                </ul>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copy</button>
+                  <pre class="manual-code"><code>// Respect everything configured in the editor:
+const meshes = loader.loadJsonData(projectJson);
+
+// Override properties post-edit without mutating the JSON:
+const overrideMeshes = loader.loadJsonData(projectJson, MaterialType.Metal, {
+  scale: 2.0,
+  rotation: { x: 0, y: Math.PI * 0.5, z: 0 },
+  geometry: { subdivisions: 10, roundingFactor: 0.2 },
+  fastBuild: false,
+});</code></pre>
+                </div>
+              </div>
+            </section>
+
+            <section id="doc-lights" class="manual-section">
+              <div data-i18n="es">
+                <h3>9. PointLights, Emisivos y Modo Glow</h3>
+                <p>
+                  Cada escena soporta hasta <strong>8 <code>PointLight</code></strong> simultáneas (el loader muestrea automáticamente hasta 8 posiciones representativas si seleccionas más cubos). Con <code>glow.enabled: true</code>, <code>VoxelEngine.render()</code> anima suavemente el brillo y la luz puntual sin código adicional.
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copiar</button>
+                  <pre class="manual-code"><code>import { PointLight } from './engine/index.js';
+
+// Opción A: aplicar lightConfig a cubos específicos de una malla cargada
+loader.applyLightConfig(meshes, {
+  color: '#ff9d2e',
+  intensity: 2.5,
+  distance: 24,
+  decay: 1.8,
+  emissive: 1.25,
+  glow: {
+    enabled: true,
+    frequency: 1.4, // ciclos por segundo (Hz)
+    intensity: 1.2, // potencia del pulso y aura incandescente
+  },
+  voxels: [[0, 2, 4, 4], [0, 2, 4, 5]], // [spriteIdx, layer, row, col]
+});
+
+// Opción B: crear una PointLight manual (estilo Three.js)
+const luz = new PointLight({
+  color: 0x38bdf8,
+  intensity: 2.0,
+  distance: 30,
+  decay: 1.8,
+  glow: { enabled: true, frequency: 1.0, intensity: 0.9 },
+});
+luz.position = { x: 0, y: 4, z: 0 };
+scene.add(luz);</code></pre>
+                </div>
+              </div>
+
+              <div data-i18n="en">
+                <h3>9. PointLights, Emissives &amp; Glow Mode</h3>
+                <p>
+                  Each scene supports up to <strong>8 simultaneous <code>PointLight</code></strong> nodes (the loader automatically samples up to 8 representative positions when more voxels are selected). With <code>glow.enabled: true</code>, <code>VoxelEngine.render()</code> smoothly animates both emissive bloom and point light output automatically.
+                </p>
+                <div class="code-block-wrap">
+                  <button type="button" class="copy-code-btn">Copy</button>
+                  <pre class="manual-code"><code>import { PointLight } from './engine/index.js';
+
+// Option A: apply portable lightConfig to specific voxels of a loaded mesh
+loader.applyLightConfig(meshes, {
+  color: '#ff9d2e',
+  intensity: 2.5,
+  distance: 24,
+  decay: 1.8,
+  emissive: 1.25,
+  glow: {
+    enabled: true,
+    frequency: 1.4, // cycles per second (Hz)
+    intensity: 1.2, // pulse &amp; incandescent boost power
+  },
+  voxels: [[0, 2, 4, 4], [0, 2, 4, 5]], // [spriteIdx, layer, row, col]
+});
+
+// Option B: create a manual PointLight (Three.js style)
+const light = new PointLight({
+  color: 0x38bdf8,
+  intensity: 2.0,
+  distance: 30,
+  decay: 1.8,
+  glow: { enabled: true, frequency: 1.0, intensity: 0.9 },
+});
+light.position = { x: 0, y: 4, z: 0 };
+scene.add(light);</code></pre>
+                </div>
+              </div>
+            </section>
+
+            <section id="doc-presets" class="manual-section">
+              <div data-i18n="es">
+                <h3>10. Presets, Constantes y Persistencia (IndexedDB)</h3>
+                <ul class="manual-list">
+                  <li><strong><code>MaterialType</code> / <code>MATERIAL_PRESETS</code></strong>: <code>metal</code>, <code>plastic</code>, <code>matte</code>.</li>
+                  <li><strong><code>GEOMETRY_PRESETS</code> (<code>1..5</code>) y <code>RAW_VOXEL_PRESET</code></strong>: Presets geométricos conservados (<code>subdivisions</code>, <code>roundingFactor</code>, <code>cellSpacingFactor</code>, <code>bulgeAmount</code>).</li>
+                  <li><strong><code>MODEL_PRESETS</code></strong>: Catálogo de los 21 modelos integrados (<code>obj/*.json</code> y procedurales).</li>
+                  <li><strong><code>VoxelProjectDB</code></strong>: Almacenamiento local en navegador vía IndexedDB: <code>list({ includeDraft })</code>, <code>get(id)</code>, <code>save(record)</code>, <code>saveDraft(json)</code>, <code>getDraft()</code>, <code>clearDraft()</code>, <code>remove(id)</code>.</li>
+                  <li><strong>Utilidades matemáticas</strong>: <code>getMeshesBounds(meshes)</code>, <code>centerMesh(mesh)</code>, <code>centerMeshOnGround(mesh)</code>, <code>precalcularNormal(mesh)</code>, <code>RADIAN</code>.</li>
+                </ul>
+              </div>
+
+              <div data-i18n="en">
+                <h3>10. Presets, Constants &amp; Persistence (IndexedDB)</h3>
+                <ul class="manual-list">
+                  <li><strong><code>MaterialType</code> / <code>MATERIAL_PRESETS</code></strong>: <code>metal</code>, <code>plastic</code>, <code>matte</code>.</li>
+                  <li><strong><code>GEOMETRY_PRESETS</code> (<code>1..5</code>) &amp; <code>RAW_VOXEL_PRESET</code></strong>: Preserved geometry presets (<code>subdivisions</code>, <code>roundingFactor</code>, <code>cellSpacingFactor</code>, <code>bulgeAmount</code>).</li>
+                  <li><strong><code>MODEL_PRESETS</code></strong>: Catalog of the 21 built-in models (<code>obj/*.json</code> and procedural meshes).</li>
+                  <li><strong><code>VoxelProjectDB</code></strong>: Browser local storage via IndexedDB: <code>list({ includeDraft })</code>, <code>get(id)</code>, <code>save(record)</code>, <code>saveDraft(json)</code>, <code>getDraft()</code>, <code>clearDraft()</code>, <code>remove(id)</code>.</li>
+                  <li><strong>Math utilities</strong>: <code>getMeshesBounds(meshes)</code>, <code>centerMesh(mesh)</code>, <code>centerMeshOnGround(mesh)</code>, <code>precalcularNormal(mesh)</code>, <code>RADIAN</code>.</li>
+                </ul>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
