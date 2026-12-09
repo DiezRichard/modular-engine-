@@ -1,4 +1,4 @@
-import { MATERIAL_PRESETS, MaterialType } from './constants.js';
+import { MATERIAL_PRESETS } from './constants.js';
 import { computeRotationMatrixXYZ } from './math.js';
 
 const GLTF_COMPONENT_FLOAT = 5126;
@@ -67,26 +67,45 @@ function rotationXYZToQuaternion(rotX = 0, rotY = 0, rotZ = 0) {
 }
 
 function resolvePbrParams(materialPreset, materialProps = {}) {
-  const preset = String(materialPreset || MaterialType.Plastic).toLowerCase();
-  if (preset === MaterialType.Metal) {
-    return { metallicFactor: 0.85, roughnessFactor: 0.28 };
+  const preset = materialPreset ? String(materialPreset).toLowerCase() : '';
+  if (preset === 'metal') {
+    return { metallicFactor: 0.9, roughnessFactor: 0.24 };
   }
-  if (preset === MaterialType.Matte) {
-    return { metallicFactor: 0.0, roughnessFactor: 0.9 };
+  if (preset && MATERIAL_PRESETS[preset]) {
+    return {
+      metallicFactor: MATERIAL_PRESETS[preset].metallic,
+      roughnessFactor: MATERIAL_PRESETS[preset].roughness,
+    };
   }
-  if (preset === MaterialType.Plastic) {
-    return { metallicFactor: 0.04, roughnessFactor: 0.42 };
+
+  if (
+    preset !== 'custom' &&
+    Number.isFinite(materialProps?.metallic) &&
+    Number(materialProps.metallic) > 0.01 &&
+    Number.isFinite(materialProps?.roughness)
+  ) {
+    return {
+      metallicFactor: clamp(Number(materialProps.metallic), 0, 1),
+      roughnessFactor: clamp(Number(materialProps.roughness), 0.04, 1),
+    };
   }
 
   const fallback = MATERIAL_PRESETS.plastic;
-  const spec = Number(materialProps.specularStrength ?? fallback.specularStrength);
-  const shininess = Number(materialProps.shininess ?? fallback.shininess);
-  const metallicFactor = spec >= 0.4 && shininess >= 5 ? 0.8 : 0.04;
-  const roughnessFactor = clamp(
-    0.88 - (Math.log2(Math.max(1, shininess)) / 6) * 0.55 - spec * 0.15,
-    0.14,
-    0.95
-  );
+  const diffuse = Number(materialProps?.diffuseStrength ?? fallback.diffuseStrength);
+  const spec = Number(materialProps?.specularStrength ?? fallback.specularStrength);
+  const shininess = Number(materialProps?.shininess ?? fallback.shininess);
+  const isMetallicLike =
+    (spec >= 1.25 && diffuse <= 0.15) ||
+    (spec >= 1.25 && shininess >= 5) ||
+    (shininess >= 12 && spec >= 0.8);
+  const metallicFactor = isMetallicLike ? 0.9 : 0.0;
+  const roughnessFactor = isMetallicLike
+    ? 0.24
+    : clamp(
+        0.88 - (Math.log2(Math.max(1, shininess)) / 6) * 0.55 - spec * 0.15,
+        0.14,
+        0.95
+      );
   return { metallicFactor, roughnessFactor };
 }
 
@@ -213,7 +232,7 @@ export function exportMeshesToGLB(meshes, options = {}) {
   const refMesh = targetMeshes.find((m) => m.vertexCount > 0) || targetMeshes[0] || {};
 
   const { metallicFactor, roughnessFactor } = resolvePbrParams(
-    options.materialPreset,
+    options.materialPreset || refMesh.materialPreset,
     options.materialProps || refMesh
   );
 

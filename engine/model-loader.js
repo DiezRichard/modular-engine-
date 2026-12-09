@@ -1308,6 +1308,8 @@ export class VoxelModelLoader {
       mesh.lightColor = [1.0, 1.0, 0.95];
 
       Object.assign(mesh, resolvedMaterial, meshExtras);
+      mesh.materialPreset =
+        !materialType && !extraMat.preset && jsonMat.preset === 'custom' ? 'custom' : matPresetKey;
 
       if (meshExtras.quality) {
         mesh.quality = meshExtras.quality;

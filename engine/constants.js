@@ -30,20 +30,20 @@ export const LightingMode = Object.freeze({
 
 export const MATERIAL_PRESETS = Object.freeze({
   metal: Object.freeze({
-    ambientStrength: 0.7,
-    diffuseStrength: 0.7,
-    specularStrength: 0.5,
-    shininess: 7,
-    metallic: 0.9,
+    ambientStrength: 0.3,
+    diffuseStrength: 0.0,
+    specularStrength: 2.0,
+    shininess: 4,
+    metallic: 0.0,
     roughness: 0.24,
   }),
   plastic: Object.freeze({
-    ambientStrength: 0.5,
-    diffuseStrength: 0.5,
-    specularStrength: 0.5,
-    shininess: 1,
+    ambientStrength: 0.64,
+    diffuseStrength: 1.0,
+    specularStrength: 0.95,
+    shininess: 6,
     metallic: 0.0,
-    roughness: 0.42,
+    roughness: 0.35,
   }),
   matte: Object.freeze({
     ambientStrength: 0.6,

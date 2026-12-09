@@ -224,8 +224,8 @@ if (hits[0]?.voxelKey) {
   - `5`: `subdivisions: 16`, `roundingFactor: 0.18`, `cellSpacingFactor: 0.76`, `bulgeAmount: 0.5`
 - **`RAW_VOXEL_PRESET`**: `subdivisions: 1`, `roundingFactor: 0`, `cellSpacingFactor: 1`, `bulgeAmount: 0`
 - **`MATERIAL_PRESETS`**:
-  - `metal`: `{ ambientStrength: 0.7, diffuseStrength: 0.7, specularStrength: 0.5, shininess: 7, metallic: 0.9, roughness: 0.24 }`
-  - `plastic`: `{ ambientStrength: 0.5, diffuseStrength: 0.5, specularStrength: 0.5, shininess: 1, metallic: 0.0, roughness: 0.42 }`
+  - `metal`: `{ ambientStrength: 0.3, diffuseStrength: 0.0, specularStrength: 2.0, shininess: 4, metallic: 0.0, roughness: 0.24 }`
+  - `plastic`: `{ ambientStrength: 0.64, diffuseStrength: 1.0, specularStrength: 0.95, shininess: 6, metallic: 0.0, roughness: 0.35 }`
   - `matte`: `{ ambientStrength: 0.6, diffuseStrength: 0.6, specularStrength: 0.0, shininess: 1, metallic: 0.0, roughness: 0.9 }`
 - **`MODEL_PRESETS`**: Catálogo de los 3 modelos de ejemplo (`bomber_lights`, `tree` y `espada` en `obj/*.json`) con su `geometryIndex`, `roundType`, `material`, `scale`, `quality` y `rotation` originales.
 - **`exportMeshesToGLB(meshes, options?)`**: Exporta una o varias mallas cargadas a un `Uint8Array` en formato binario **glTF 2.0 (`.glb`)**, conservando colores por vértice en espacio lineal, normales, materiales PBR, primitivas emisivas y animaciones multi-frame (`STEP`).

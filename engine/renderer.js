@@ -671,9 +671,7 @@ export class VoxelEngine {
     const metallic =
       mesh.metallic !== undefined && mesh.metallic !== null
         ? Math.max(0, Math.min(1, Number(mesh.metallic)))
-        : mesh.specularStrength >= 0.4 && mesh.shininess >= 5
-          ? 0.75
-          : 0.0;
+        : 0.0;
     const roughness =
       mesh.roughness !== undefined && mesh.roughness !== null
         ? Math.max(0.06, Math.min(1, Number(mesh.roughness)))
